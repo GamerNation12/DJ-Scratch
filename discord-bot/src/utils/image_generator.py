@@ -324,7 +324,7 @@ async def generate_recap_image(
     discoveries: list | None = None,  # [artist names]
     invite_url: str = "",
 ) -> io.BytesIO:
-    """stats.fm-style recap (1000px wide, dynamic height, JPEG)."""
+    """Recap (1000px wide, dynamic height, JPEG)."""
     W = 1000
     ACCENT = (10, 181, 205)
     WHITE = (245, 245, 245)

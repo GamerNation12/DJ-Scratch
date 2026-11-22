@@ -66,7 +66,6 @@ class ModeDropdown(discord.ui.Select):
         options = [
             discord.SelectOption(label="Compact Text Mode", description="1-line plain text for /fm", emoji="📝", value="compact"),
             discord.SelectOption(label="Full Embed Mode", description="Detailed embed for /fm", emoji="🖼️", value="full"),
-            discord.SelectOption(label="Stats View Mode", description="stats.fm style embed for /fm", emoji="📊", value="stats"),
         ]
         super().__init__(placeholder="🎨 Select Display Mode...", min_values=1, max_values=1, options=options, custom_id="mode_dropdown")
 

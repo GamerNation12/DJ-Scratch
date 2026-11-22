@@ -1351,7 +1351,7 @@ class LastFmCog(commands.Cog):
         await interaction.followup.send(content=text, file=file, view=view)
 
     async def _recap_result(self, user, period="week"):
-        """Builds ((img_bytes, caption), err) for the stats.fm-style recap."""
+        """Builds ((img_bytes, caption), err) for the recap."""
         import asyncio as _aio
         from datetime import datetime as _dt, timedelta as _td
         from src.core.events import get_lastfm_username

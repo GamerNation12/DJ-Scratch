@@ -2747,17 +2747,6 @@ async def get_lastfm_username(uid):
                 pass
         return uname
 
-async def get_statsfm_username(uid):
-    if bot and bot.user and str(uid) == str(bot.user.id):
-        return None
-
-    global db_pool
-    if not db_pool: return None
-    async with db_pool.acquire() as conn:
-        await conn.execute("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS statsfm_username TEXT")
-        row = await conn.fetchrow("SELECT statsfm_username FROM user_settings WHERE user_id = $1", str(uid))
-        return row['statsfm_username'] if row and row['statsfm_username'] else None
-
 # --- LAST.FM API FETCHERS ---
 
 
@@ -3070,7 +3059,6 @@ class SettingsDropdown(discord.ui.Select):
         options = [
             discord.SelectOption(label="Compact Text Mode", description="1-line plain text for /fm", emoji="📝", value="fm_compact"),
             discord.SelectOption(label="Full Embed Mode", description="Detailed embed for /fm", emoji="🖼️", value="fm_full"),
-            discord.SelectOption(label="Stats View Mode", description="stats.fm style embed for /fm", emoji="📊", value="fm_stats"),
             discord.SelectOption(label="Enable Featured Artists", description="Show featured artists in /fm", emoji="🎤", value="feat_on"),
             discord.SelectOption(label="Disable Featured Artists", description="Hide featured artists in /fm", emoji="🚫", value="feat_off"),
             discord.SelectOption(label="Data: Combined", description="Use Last.fm + Imported Data", emoji="🔄", value="ds_combined"),
@@ -5845,10 +5833,9 @@ async def on_message(message):
         asyncio.create_task(delayed_delete())
             
     content_lower = message.content.lower()
-    is_stats_bot = (message.author.name == "stats.fm")
     has_phrase = ("is currently listening to" in content_lower)
 
-    if is_stats_bot or has_phrase:
+    if has_phrase:
         await add_custom_reactions(message)
 
     if not message.author.bot and re.search(r'\b(?:h+e+\s*){2,}\b', content_lower):
