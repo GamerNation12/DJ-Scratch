@@ -3368,8 +3368,16 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
     try:
         tracks = data['recenttracks']['track']
         t = tracks[0]
-        artist, song, album, img = t['artist']['#text'], t['name'], t['album']['#text'], t['image'][3]['#text']
-        
+
+        # Normalize Last.fm response shape
+        artist_raw = t.get('artist') or {}
+        artist = artist_raw.get('#text') or ''
+        song = t.get('name') or ''
+        album_raw = t.get('album') or {}
+        album = album_raw.get('#text') or ''
+        img_list = t.get('image') or []
+        img = img_list[-1].get('#text', '') if img_list else ''
+
         raw_artist, raw_song = artist, song
 
         # ONE cached DB query instead of 2-3 round-trips per /fm.
