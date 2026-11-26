@@ -5841,9 +5841,10 @@ async def on_message(message):
         asyncio.create_task(delayed_delete())
             
     content_lower = message.content.lower()
+    is_stats_bot = (message.author.name == "stats.fm")
     has_phrase = ("is currently listening to" in content_lower)
 
-    if has_phrase:
+    if is_stats_bot or has_phrase:
         await add_custom_reactions(message)
 
     if not message.author.bot and re.search(r'\b(?:h+e+\s*){2,}\b', content_lower):
