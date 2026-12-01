@@ -2565,6 +2565,8 @@ async def _maybe_post_pending_recap(user, send_fn):
         if not _pool:
             return
         async with _pool.acquire() as conn:
+            await conn.execute("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS recap_pending_week TEXT")
+            await conn.execute("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS recap_pending_month TEXT")
             row = await conn.fetchrow(
                 "SELECT recap_pending_week, recap_pending_month FROM user_settings WHERE user_id = $1", uid)
         if not row:
