@@ -528,6 +528,7 @@ class StatusCog(commands.Cog):
         try:
             async with db_pool.acquire() as _conn:
                 await _conn.execute(f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {_sent_col} BOOLEAN DEFAULT FALSE")
+                await _conn.execute(f"UPDATE user_settings SET {_sent_col} = FALSE")
         except Exception:
             pass
         for row in rows:
@@ -560,18 +561,18 @@ class StatusCog(commands.Cog):
                     pass
                 sent += 1
                 await _aio.sleep(2)
-                except discord.Forbidden:
-                    # DMs closed: flag for in-channel delivery on their
-                    # next command (claimed one-shot by the hook).
-                    try:
-                        _col = 'recap_pending_month' if period == 'month' else 'recap_pending_week'
-                        async with db_pool.acquire() as _conn:
-                            await _conn.execute(f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {_col} TEXT")
-                            await _conn.execute(
-                                f"UPDATE user_settings SET {_col} = $2 WHERE user_id = $1",
-                                uid, key)
-                    except Exception:
-                        pass
+            except discord.Forbidden:
+                # DMs closed: flag for in-channel delivery on their
+                # next command (claimed one-shot by the hook).
+                try:
+                    _col = 'recap_pending_month' if period == 'month' else 'recap_pending_week'
+                    async with db_pool.acquire() as _conn:
+                        await _conn.execute(f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {_col} TEXT")
+                        await _conn.execute(
+                            f"UPDATE user_settings SET {_col} = $2 WHERE user_id = $1",
+                            uid, key)
+                except Exception:
+                    pass
                 continue
             except Exception as e:
                 print(f"{Log.RED}>>> Auto-recap DM failed for {uid}: {e}{Log.RESET}")
