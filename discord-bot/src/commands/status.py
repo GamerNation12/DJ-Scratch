@@ -536,6 +536,7 @@ class StatusCog(commands.Cog):
             try:
                 # Per-user dedup: never send the same period's recap twice.
                 async with db_pool.acquire() as _conn:
+                    await _conn.execute(f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {_sent_col} BOOLEAN DEFAULT FALSE")
                     already = await _conn.fetchval(
                         f"SELECT {_sent_col} FROM user_settings WHERE user_id = $1", uid)
                 if already:
