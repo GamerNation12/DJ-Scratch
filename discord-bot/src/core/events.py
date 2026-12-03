@@ -2489,12 +2489,12 @@ async def global_maintenance_check_prefix(ctx) -> bool:
     if ctx.author.id == OWNER_ID:
         return True
     if _maintenance_mode:
-        embed = Theme.get_error_embed(
+        embed = Theme.get_embed(
             title="🔧 Maintenance Mode",
             description="The bot is temporarily in maintenance mode. "
                         "Most commands are disabled — only stats.fm message reactions still work. "
                         "Please try again later.",
-            color=discord.Color.orange()
+            color=Theme.WARNING
         )
         try:
             await ctx.send(embed=embed)
@@ -2507,12 +2507,12 @@ async def global_maintenance_check_slash(interaction: discord.Interaction) -> bo
     if interaction.user.id == OWNER_ID:
         return True
     if _maintenance_mode:
-        embed = Theme.get_error_embed(
+        embed = Theme.get_embed(
             title="🔧 Maintenance Mode",
             description="The bot is temporarily in maintenance mode. "
                         "Most commands are disabled — only stats.fm message reactions still work. "
                         "Please try again later.",
-            color=discord.Color.orange()
+            color=Theme.WARNING
         )
         try:
             await interaction.response.send_message(embed=embed, ephemeral=True)
