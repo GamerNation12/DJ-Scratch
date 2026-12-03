@@ -21,6 +21,10 @@ BOOT_SCHEMA_VERSION = "7"
 
 FM_TRACK_CACHE = {}
 
+# Maintenance mode: when True, all non-owner commands are blocked with a
+# maintenance message. stats.fm message reactions still work (on_message).
+_maintenance_mode = False
+
 # A single track can't play forever: if the same (user, track) claims
 # now-playing for longer than this, the flag is frozen — no Spotify needed.
 NP_MAX_ALIVE_SEC = 90 * 60
@@ -2479,6 +2483,47 @@ async def global_login_check_prefix(ctx) -> bool:
         return False
     return True
 
+
+@bot.check
+async def global_maintenance_check_prefix(ctx) -> bool:
+    if ctx.author.id == OWNER_ID:
+        return True
+    if _maintenance_mode:
+        embed = Theme.get_error_embed(
+            title="🔧 Maintenance Mode",
+            description="The bot is temporarily in maintenance mode. "
+                        "Most commands are disabled — only stats.fm message reactions still work. "
+                        "Please try again later.",
+            color=discord.Color.orange()
+        )
+        try:
+            await ctx.send(embed=embed)
+        except:
+            pass
+        return False
+    return True
+
+async def global_maintenance_check_slash(interaction: discord.Interaction) -> bool:
+    if interaction.user.id == OWNER_ID:
+        return True
+    if _maintenance_mode:
+        embed = Theme.get_error_embed(
+            title="🔧 Maintenance Mode",
+            description="The bot is temporarily in maintenance mode. "
+                        "Most commands are disabled — only stats.fm message reactions still work. "
+                        "Please try again later.",
+            color=discord.Color.orange()
+        )
+        try:
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+        except:
+            pass
+        return False
+    return True
+
+bot.tree.interaction_check = global_maintenance_check_slash
+
+
 @bot.event
 async def on_app_command_completion(interaction: discord.Interaction, command: discord.app_commands.Command | discord.app_commands.ContextMenu):
     location = f"Server: {interaction.guild.name} | Channel: #{interaction.channel.name}" if interaction.guild else "DM"
@@ -2527,6 +2572,25 @@ async def on_app_command_completion(interaction: discord.Interaction, command: d
             lambda text: interaction.followup.send(text)))
     except Exception:
         pass
+
+
+@bot.command(name="maintenance", aliases=["maint"])
+@commands.is_owner()
+async def maintenance_toggle(ctx, state: str = None):
+    """Enable or disable maintenance mode. Owner only."""
+    global _maintenance_mode
+    if state is None:
+        await ctx.send(f"Maintenance mode is currently: **{'ON' if _maintenance_mode else 'OFF'}**")
+        return
+    if state.lower() in ("on", "true", "1", "enable"):
+        _maintenance_mode = True
+        await ctx.send("🔧 Maintenance mode **enabled**. Commands disabled for everyone except owner.")
+    elif state.lower() in ("off", "false", "0", "disable"):
+        _maintenance_mode = False
+        await ctx.send("✅ Maintenance mode **disabled**. Commands restored.")
+    else:
+        await ctx.send("Usage: `,maintenance on` or `,maintenance off`")
+
 
 @bot.event
 async def on_command_completion(ctx):
