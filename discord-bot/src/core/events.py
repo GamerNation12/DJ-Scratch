@@ -2488,7 +2488,7 @@ async def global_login_check_prefix(ctx) -> bool:
 async def global_maintenance_check_prefix(ctx) -> bool:
     if ctx.author.id == OWNER_ID:
         return True
-    if _maintenance_mode:
+    if await _load_maintenance_mode():
         embed = Theme.get_embed(
             title="🔧 Maintenance Mode",
             description="The bot is temporarily in maintenance mode. "
@@ -2506,7 +2506,7 @@ async def global_maintenance_check_prefix(ctx) -> bool:
 async def global_maintenance_check_slash(interaction: discord.Interaction) -> bool:
     if interaction.user.id == OWNER_ID:
         return True
-    if _maintenance_mode:
+    if await _load_maintenance_mode():
         embed = Theme.get_embed(
             title="🔧 Maintenance Mode",
             description="The bot is temporarily in maintenance mode. "
@@ -2580,16 +2580,45 @@ async def maintenance_toggle(ctx, state: str = None):
     """Enable or disable maintenance mode. Owner only."""
     global _maintenance_mode
     if state is None:
+        await _load_maintenance_mode()
         await ctx.send(f"Maintenance mode is currently: **{'ON' if _maintenance_mode else 'OFF'}**")
         return
     if state.lower() in ("on", "true", "1", "enable"):
         _maintenance_mode = True
+        await _save_maintenance_mode(True)
         await ctx.send("🔧 Maintenance mode **enabled**. Commands disabled for everyone except owner.")
     elif state.lower() in ("off", "false", "0", "disable"):
         _maintenance_mode = False
+        await _save_maintenance_mode(False)
         await ctx.send("✅ Maintenance mode **disabled**. Commands restored.")
     else:
         await ctx.send("Usage: `,maintenance on` or `,maintenance off`")
+
+
+async def _load_maintenance_mode() -> bool:
+    """Load maintenance mode state from the database."""
+    global _maintenance_mode
+    if _maintenance_mode is not None:
+        return _maintenance_mode
+    try:
+        from src.core.database import get_global_setting, db_pool
+        if not db_pool:
+            _maintenance_mode = False
+            return False
+        val = await get_global_setting("maintenance_mode")
+        _maintenance_mode = (val == "1")
+    except Exception:
+        _maintenance_mode = False
+    return _maintenance_mode
+
+
+async def _save_maintenance_mode(enabled: bool) -> None:
+    """Persist maintenance mode state to the database."""
+    try:
+        from src.core.database import set_global_setting
+        await set_global_setting("maintenance_mode", "1" if enabled else "0")
+    except Exception:
+        pass
 
 
 @bot.event
