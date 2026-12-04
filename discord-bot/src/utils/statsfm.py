@@ -158,6 +158,14 @@ async def statsfm_user_recent(username: str, limit: int = 10) -> Optional[List[D
     return tracks[:limit]
 
 
+async def statsfm_user_currently_streaming(username: str) -> Optional[Dict]:
+    """Get a user's currently playing track from stats.fm (/streams/current)."""
+    data = await statsfm_get(f"users/{username}/streams/current", ttl=15)
+    if not data:
+        return None
+    return data
+
+
 async def statsfm_user_profile(username: str) -> Optional[Dict]:
     """Get a user's profile from stats.fm."""
     data = await statsfm_get(f"users/{username}")
