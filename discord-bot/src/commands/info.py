@@ -154,7 +154,7 @@ class InfoCog(commands.Cog):
         from src.core.events import get_statsfm_username
         username = await get_statsfm_username(user.id)
         
-        lastfm_link = f"[your stats.fm account](https://www.last.fm/user/{username})" if username else "your stats.fm account"
+        lastfm_link = f"[your Last.fm account](https://www.last.fm/user/{username})" if username else "your Last.fm account"
         
         time_str = ""
         if username:
@@ -175,11 +175,11 @@ class InfoCog(commands.Cog):
         embed = Theme.get_embed(title="Using Spotify and tracking is out of sync?", user=user)
         
         desc = f"DJ Scratch uses {lastfm_link} for knowing what you listen to. The last scrobble on your profile was{time_str}.\n\n"
-        desc += "**DJ Scratch is not affiliated with stats.fm.** Sync and scrobbling issues are stats.fm issues and **not DJ Scratch issues**, so [we can't fix them for you](https://support.last.fm/t/spotify-has-stopped-scrobbling-what-can-i-do/3184).\n\n"
+        desc += "**DJ Scratch is not affiliated with Last.fm.** Sync and scrobbling issues are Last.fm issues and **not DJ Scratch issues**, so [we can't fix them for you](https://support.last.fm/t/spotify-has-stopped-scrobbling-what-can-i-do/3184).\n\n"
         desc += "**Spotify stopped scrobbling completely?**\n"
-        desc += "Spotify expires the stats.fm connection every 6 months. Press **Disconnect** and then **Connect** next to 'Spotify Scrobbling' in [your stats.fm settings](https://www.last.fm/settings/applications).\n\n"
+        desc += "Spotify expires the Last.fm connection every 6 months. Press **Disconnect** and then **Connect** next to 'Spotify Scrobbling' in [your Last.fm settings](https://www.last.fm/settings/applications).\n\n"
         desc += "**Still not working after reconnecting?**\n"
-        desc += "Try restarting your Spotify client. Sometimes there's also other issues with stats.fm or Spotify that can cause this. For a comprehensive list of all solutions, please check [the guide on the stats.fm support forums](https://support.last.fm/t/spotify-has-stopped-scrobbling-what-can-i-do/3184)."
+        desc += "Try restarting your Spotify client. Sometimes there's also other issues with Last.fm or Spotify that can cause this. For a comprehensive list of all solutions, please check [the guide on the Last.fm support forums](https://support.last.fm/t/spotify-has-stopped-scrobbling-what-can-i-do/3184)."
         
         embed.description = desc
         
@@ -188,7 +188,7 @@ class InfoCog(commands.Cog):
         else:
             await context.send(embed=embed)
 
-    @app_commands.command(name="outofsync", description="Fix missing Spotify scrobbles on stats.fm")
+    @app_commands.command(name="outofsync", description="Fix missing Spotify scrobbles on Last.fm")
     @app_commands.allowed_installs(guilds=True, users=True)
     @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
     async def outofsync_slash(self, interaction: discord.Interaction):
@@ -210,13 +210,13 @@ class InfoCog(commands.Cog):
             user=user
         )
         embed.add_field(
-            name="1️⃣ Link your stats.fm for Stats",
-            value="To track your stats, you need to link your stats.fm account. Use the `/login` command and click the link to authenticate safely.",
+            name="1️⃣ Link your Last.fm for Stats",
+            value="To track your stats, you need to link your Last.fm account. Use the `/login` command and click the link to authenticate safely.",
             inline=False
         )
         embed.add_field(
             name="2️⃣ Listen to Music",
-            value="Start playing music on Spotify or Apple Music! (Make sure your stats.fm account is connected to your music app in the stats.fm settings).",
+            value="Start playing music on Spotify or Apple Music! (Make sure your Last.fm account is connected to your music app in the Last.fm settings).",
             inline=False
         )
         embed.add_field(
@@ -273,7 +273,7 @@ class InfoCog(commands.Cog):
         )
         embed.add_field(
             name="🎨 Custom Profiles",
-            value="Fully customize your stats.fm profile card with custom backgrounds and badge colors.",
+            value="Fully customize your Last.fm profile card with custom backgrounds and badge colors.",
             inline=False
         )
         embed.add_field(

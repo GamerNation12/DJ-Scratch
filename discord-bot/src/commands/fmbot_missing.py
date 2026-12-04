@@ -414,7 +414,7 @@ class FmbotMissingCog(commands.Cog):
             kwargs["view"] = view
         await ctx.reply(**kwargs)
 
-    @music.command(name="loved", description="Your loved tracks on stats.fm")
+    @music.command(name="loved", description="Your loved tracks on Last.fm")
     @app_commands.allowed_installs(guilds=True, users=True)
     @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
     async def music_loved(self, interaction: discord.Interaction, user: discord.User = None):
@@ -443,7 +443,7 @@ class FmbotMissingCog(commands.Cog):
         embed, _ = X.process_love_guidance(ctx.author)
         await ctx.reply(embed=embed, mention_author=False)
 
-    @music.command(name="unlove", description="Unlove guidance (stats.fm write needed)")
+    @music.command(name="unlove", description="Unlove guidance (Last.fm write needed)")
     @app_commands.allowed_installs(guilds=True, users=True)
     @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
     async def music_unlove(self, interaction: discord.Interaction):
@@ -613,7 +613,7 @@ class FmbotMissingCog(commands.Cog):
         embed, _ = await X.process_autoposter(ctx.guild, ctx.author, channel, "status" if not channel else "set")
         await ctx.reply(embed=embed, mention_author=False)
 
-    @setup.command(name="botscrobbling", description="Scrobble Discord music bots to stats.fm")
+    @setup.command(name="botscrobbling", description="Scrobble Discord music bots to Last.fm")
     @app_commands.describe(enabled="On or off (blank = status)")
     @app_commands.default_permissions(manage_guild=True)
     async def setup_botscrobbling(self, interaction: discord.Interaction, enabled: bool = None):

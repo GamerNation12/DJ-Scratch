@@ -7,7 +7,7 @@ import urllib.parse
 import logging
 from datetime import datetime
 from typing import Dict, List, Optional, Any
-from ..core.config import OWNER_ID
+from ..core.config import LASTFM_API_KEY, LASTFM_API_SECRET
 
 from src.core.database import format_name
 
@@ -64,7 +64,7 @@ async def api_get(url, max_retries=2, timeout_s=5, cache_ttl=0):
                         logging.error(f"Failed to parse JSON from Last.fm API. Status: {r.status}")
 
                     if r.status != 200 or (isinstance(data, dict) and 'error' in data):
-                        logging.error(f"stats.fm API Error (Attempt {attempt+1}/{max_retries}): {data} for url: {url.replace('api_key=', 'api_key=HIDDEN')}")
+                        logging.error(f"Last.fm API Error (Attempt {attempt+1}/{max_retries}): {data} for url: {url.replace(LASTFM_API_KEY, 'HIDDEN_KEY')}")
                         if attempt < max_retries - 1:
                             await asyncio.sleep(0.3 * (attempt + 1))
                             continue
@@ -80,288 +80,129 @@ async def api_get(url, max_retries=2, timeout_s=5, cache_ttl=0):
             return None
     return None
 async def fetch_now_playing(u, l=1, user_id=None):
-    """Get now playing tracks from stats.fm."""
-    d = await sfm_fetch_now_playing(u, l)
+    """Get now playing tracks from Last.fm."""
+    d = await api_get(f"https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user={u}&api_key={LASTFM_API_KEY}&format=json&limit={l}", max_retries=3, timeout_s=3)
+    if d and 'recenttracks' in d and 'track' in d['recenttracks'] and isinstance(d['recenttracks']['track'], dict):
+        d['recenttracks']['track'] = [d['recenttracks']['track']]
     return d
 
 async def fetch_recent_tracks(u, l=200, page=1, from_uts=None):
-    """Get recent tracks from stats.fm."""
-    d = await statsfm_user_recent(u, limit=l)
+    extra = f"&from={int(from_uts)}" if from_uts else ""
+    d = await api_get(f"https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user={u}&api_key={LASTFM_API_KEY}&format=json&limit={l}&page={page}{extra}", max_retries=2, timeout_s=10)
+    if d and 'recenttracks' in d and 'track' in d['recenttracks'] and isinstance(d['recenttracks']['track'], dict):
+        d['recenttracks']['track'] = [d['recenttracks']['track']]
     return d
 
 async def fetch_top_artists(u, p='overall', l=10, user_id=None):
-    """Get top artists from stats.fm."""
-    d = await sfm_fetch_top_artists(u, p, l)
+    """Get top artists from Last.fm."""
+    d = await api_get(f"https://ws.audioscrobbler.com/2.0/?method=user.gettopartists&user={u}&api_key={LASTFM_API_KEY}&format=json&limit={l}&period={p}")
+    if d and 'topartists' in d and 'artist' in d['topartists'] and isinstance(d['topartists']['artist'], dict):
+        d['topartists']['artist'] = [d['topartists']['artist']]
     return d
 
 async def fetch_top_albums(u, p='overall', l=10):
-    """Get top albums from stats.fm."""
-    d = await sfm_fetch_top_albums(u, p, l)
+    """Get top albums from Last.fm."""
+    d = await api_get(f"https://ws.audioscrobbler.com/2.0/?method=user.gettopalbums&user={u}&api_key={LASTFM_API_KEY}&format=json&limit={l}&period={p}")
+    if d and 'topalbums' in d and 'album' in d['topalbums'] and isinstance(d['topalbums']['album'], dict):
+        d['topalbums']['album'] = [d['topalbums']['album']]
     return d
 
 async def fetch_top_tracks(u, p='overall', l=10, user_id=None):
-    """Get top tracks from stats.fm."""
-    d = await sfm_fetch_top_tracks(u, p, l)
+    """Get top tracks from Last.fm."""
+    d = await api_get(f"https://ws.audioscrobbler.com/2.0/?method=user.gettoptracks&user={u}&api_key={LASTFM_API_KEY}&format=json&limit={l}&period={p}")
+    if d and 'toptracks' in d and 'track' in d['toptracks'] and isinstance(d['toptracks']['track'], dict):
+        d['toptracks']['track'] = [d['toptracks']['track']]
     return d
 
 async def fetch_user_profile(u, user_id=None):
-    """Get user profile from stats.fm."""
-    return await sfm_fetch_user_profile(u)
-async def fetch_track_info(u, a, t):
-    """Get track info from stats.fm: search artist by name, get top tracks for that artist, find the specific track."""
-    # Step 1: Search for artist by name
-    artists = await statsfm_search_artists(a, limit=10)
-    if not artists:
-        return None
-    artist_norm = _normalize_artist_name(a)
-    best_artist_id = None
-    best_artist_name = a
-    for art in artists:
-        an = art.get("name", "")
-        if _normalize_artist_name(an) == artist_norm:
-            best_artist_id = art.get("id")
-            best_artist_name = an
-            break
-    if best_artist_id is None:
-        best_artist_id = artists[0].get("id")
-        best_artist_name = artists[0].get("name", a)
-    if best_artist_id is None:
-        return None
-    # Step 2: Get user's top tracks for that artist
-    data = await statsfm_user_top_tracks_from_artist(u, best_artist_id, limit=500)
-    if not data:
-        return None
-    # Step 3: Find the specific track
-    for track in data:
-        if not isinstance(track, dict):
-            continue
-        # TopTrack wraps track in "track" field: {"track": {...}, "streams": N}
-        track_obj = track.get("track", track)
-        track_name = track_obj.get("name", "")
-        if track_name.lower() != t.lower():
-            continue
-        # Get artist name from the track
-        artist_raw = track_obj.get("artists") or track_obj.get("artist") or []
-        if isinstance(artist_raw, dict):
-            artist_raw = [artist_raw]
-        if not isinstance(artist_raw, list):
-            artist_raw = [str(artist_raw)]
-        track_artist_name = ""
-        for ar in artist_raw:
-            if isinstance(ar, dict):
-                ar_name = ar.get("name", "")
-            else:
-                ar_name = str(ar)
-            if _normalize_artist_name(ar_name) == artist_norm:
-                track_artist_name = ar_name
-                break
-        if not track_artist_name:
-            track_artist_name = best_artist_name
-        album_raw = track_obj.get("album", "")
-        album_name = album_raw.get("name", "") if isinstance(album_raw, dict) else str(album_raw)
-        image = track_obj.get("image", "")
-        if isinstance(image, list) and image:
-            img0 = image[0]
-            image = img0.get("url", "") if isinstance(img0, dict) else str(img0)
-        pc = 0
-        if isinstance(track.get("streams"), int):
-            pc = track["streams"]
-        elif isinstance(track_obj.get("playcount"), int):
-            pc = track_obj["playcount"]
-        return {
-            "track": {
-                "name": track_name,
-                "artist": {"#text": track_artist_name, "name": track_artist_name},
-                "album": {"title": album_name, "image": [{"#text": image, "size": "large"}] if image else []},
-                "listeners": "0",
-                "playcount": str(pc),
-                "userplaycount": str(pc),
-                "url": f"https://www.last.fm/music/{urllib.parse.quote(track_artist_name)}/_/{urllib.parse.quote(track_name)}",
-                "toptags": {"tag": []}
-            }
-        }
-    return None
-
-
-async def fetch_artist_info(u, artist):
-    """Get artist info from stats.fm (user playcount from /top/artists). Returns Last.fm-compatible shape."""
-    data = await statsfm_user_top_artists(u, limit=100)
-    if not data:
-        return None
-    for art in data:
-        if not isinstance(art, dict):
-            continue
-        if art.get("name", "").lower() != artist.lower():
-            continue
-        image = art.get("image") or ""
-        if isinstance(image, list) and image:
-            img0 = image[0]
-            image = img0.get("url", "") if isinstance(img0, dict) else str(img0)
-        pc = int(art.get("playcount", 0))
-        return {
-            "artist": {
-                "name": art.get("name", artist),
-                "stats": {
-                    "userplaycount": str(pc),
-                    "playcount": "0",
-                    "listeners": "0"
-                },
-                "image": [{"#text": image, "size": "large"}] if image else [],
-                "url": f"https://www.last.fm/music/{urllib.parse.quote(art.get('name', artist))}",
-                "similar": {"artist": []},
-                "toptags": {"tag": []}
-            }
-        }
-    return None
-
-
-async def fetch_album_info(u, artist, album):
-    """Get album info from stats.fm (derive user playcount from /top/tracks matching album)."""
-    data = await statsfm_user_top_tracks(u, limit=100)
-    if not data:
-        return None
-    total_user_plays = 0
-    image_url = ""
-    for track in data:
-        if not isinstance(track, dict):
-            continue
-        track_album = track.get("album", "")
-        if isinstance(track_album, dict):
-            track_album = track_album.get("name", "")
-        else:
-            track_album = str(track_album)
-        if track_album.lower() != album.lower():
-            continue
-        total_user_plays += int(track.get("playcount", 0))
-        if not image_url and track.get("image"):
-            img = track.get("image")
-            if isinstance(img, str):
-                image_url = img
-            elif isinstance(img, list) and img:
-                img0 = img[0]
-                image_url = img0.get("url", "") if isinstance(img0, dict) else str(img0)
-    if total_user_plays == 0:
-        return None
-    return {
-        "album": {
-            "name": album,
-            "artist": artist,
-            "listeners": "0",
-            "playcount": str(total_user_plays),
-            "userplaycount": str(total_user_plays),
-            "url": "",
-            "image": [{"#text": image_url, "size": "large"}] if image_url else [],
-            "toptags": {"tag": []}
-        }
-    }
+    """Get user profile from Last.fm."""
+    return await api_get(f"https://ws.audioscrobbler.com/2.0/?method=user.getinfo&user={u}&api_key={LASTFM_API_KEY}&format=json", cache_ttl=300)
+async def fetch_track_info(u, a, t): return await api_get(f"https://ws.audioscrobbler.com/2.0/?method=track.getinfo&api_key={LASTFM_API_KEY}&artist={urllib.parse.quote(a)}&track={urllib.parse.quote(t)}&username={u}&format=json", max_retries=1, timeout_s=2, cache_ttl=300)
+async def fetch_artist_info(u, artist): return await api_get(f"https://ws.audioscrobbler.com/2.0/?method=artist.getinfo&artist={urllib.parse.quote(artist)}&username={u}&api_key={LASTFM_API_KEY}&format=json&autocorrect=0", cache_ttl=600)
+async def fetch_album_info(u, artist, album): return await api_get(f"https://ws.audioscrobbler.com/2.0/?method=album.getinfo&artist={urllib.parse.quote(artist)}&album={urllib.parse.quote(album)}&username={u}&api_key={LASTFM_API_KEY}&format=json&autocorrect=0", cache_ttl=600)
 async def fetch_artist_playcount(session, u, artist):
-    """Get user's total plays for an artist from stats.fm: search artist by name, then get top tracks for that artist ID."""
     try:
-        artists = await statsfm_search_artists(artist, limit=10)
-        if not artists:
-            return 0
-        artist_norm = _normalize_artist_name(artist)
-        best_artist_id = None
-        for a in artists:
-            a_name = a.get("name", "")
-            if _normalize_artist_name(a_name) == artist_norm:
-                best_artist_id = a.get("id")
-                break
-        if best_artist_id is None:
-            best_artist_id = artists[0].get("id")
-        if best_artist_id is None:
-            return 0
-        data = await statsfm_user_top_tracks_from_artist(u, best_artist_id, limit=500)
-        if not data:
-            return 0
-        total = 0
-        for track in data:
-            if not isinstance(track, dict):
-                continue
-            # TopTrack wraps track in "track" field: {"track": {...}, "streams": N}
-            if isinstance(track.get("streams"), int):
-                total += track["streams"]
-        return total
+        async with _LASTFM_SEM:
+            async with session.get(f"https://ws.audioscrobbler.com/2.0/?method=artist.getinfo&artist={urllib.parse.quote(artist)}&username={u}&api_key={LASTFM_API_KEY}&format=json&autocorrect=0", timeout=aiohttp.ClientTimeout(total=4)) as r:
+                if r.status == 200:
+                    d = await r.json()
+                    if 'artist' in d and 'stats' in d['artist']:
+                        return int(d['artist']['stats'].get('userplaycount', 0) or 0)
+                    return 0
     except Exception:
         pass
     return 0
 
 async def fetch_album_playcount(session, u, artist, album):
+    try:
+        async with _LASTFM_SEM:
+            async with session.get(f"https://ws.audioscrobbler.com/2.0/?method=album.getinfo&artist={urllib.parse.quote(artist)}&album={urllib.parse.quote(album)}&username={u}&api_key={LASTFM_API_KEY}&format=json&autocorrect=0", timeout=aiohttp.ClientTimeout(total=4)) as r:
+                if r.status == 200:
+                    d = await r.json()
+                    if 'album' in d:
+                        return int(d['album'].get('userplaycount', 0) or 0)
+    except Exception:
+        pass
     return 0
 
 async def fetch_track_playcount(session, u, artist, track):
+    try:
+        async with _LASTFM_SEM:
+            async with session.get(f"https://ws.audioscrobbler.com/2.0/?method=track.getinfo&artist={urllib.parse.quote(artist)}&track={urllib.parse.quote(track)}&username={u}&api_key={LASTFM_API_KEY}&format=json&autocorrect=0", timeout=aiohttp.ClientTimeout(total=4)) as r:
+                if r.status == 200:
+                    d = await r.json()
+                    if 'track' in d:
+                        return int(d['track'].get('userplaycount', 0) or 0)
+    except Exception:
+        pass
     return 0
 
 async def fetch_artist_top_tracks_global(artist, limit=50):
-    return []
+    data = await api_get(f"https://ws.audioscrobbler.com/2.0/?method=artist.gettoptracks&artist={urllib.parse.quote(artist)}&api_key={LASTFM_API_KEY}&format=json&limit={limit}", cache_ttl=3600)
+    if data and 'toptracks' in data:
+        tracks = data['toptracks'].get('track', [])
+        if isinstance(tracks, dict):
+            tracks = [tracks]
+        return [t['name'] for t in tracks if 'name' in t]
     return []
 
 async def fetch_user_artist_tracks_lastfm(u, artist):
-    """Get user's tracks by artist from stats.fm: search artist by name, then get top tracks for that artist ID."""
-    print(f"[DEBUG fetch_user_artist_tracks_lastfm] user={u} artist={artist!r}")
-    # Step 1: Search for artist by name to get artist ID
-    artists = await statsfm_search_artists(artist, limit=10)
-    print(f"[DEBUG fetch_user_artist_tracks_lastfm] search result: {artists}")
-    if not artists:
-        print(f"[DEBUG fetch_user_artist_tracks_lastfm] no artist found for '{artist}'")
-        return []
-    # Find best match (exact normalized name first, then first result)
-    artist_norm = _normalize_artist_name(artist)
-    best_artist_id = None
-    best_artist_name = None
-    for a in artists:
-        a_name = a.get("name", "")
-        if _normalize_artist_name(a_name) == artist_norm:
-            best_artist_id = a.get("id")
-            best_artist_name = a_name
-            break
-    if best_artist_id is None:
-        # Fall back to first search result
-        best_artist_id = artists[0].get("id")
-        best_artist_name = artists[0].get("name", "")
-    print(f"[DEBUG fetch_user_artist_tracks_lastfm] using artist_id={best_artist_id} name={best_artist_name!r}")
-    if best_artist_id is None:
-        return []
-    # Step 2: Get user's top tracks for that artist ID
-    data = await statsfm_user_top_tracks_from_artist(u, best_artist_id, limit=500)
-    print(f"[DEBUG fetch_user_artist_tracks_lastfm] top tracks data type={type(data).__name__} len={len(data) if isinstance(data, list) else 'n/a'}")
-    if not data:
-        print(f"[DEBUG fetch_user_artist_tracks_lastfm] no tracks for artist {best_artist_id}")
-        return []
+    # Fetch global top tracks for the artist (capped — 100 concurrent calls was hammering Last.fm)
+    top_tracks = await fetch_artist_top_tracks_global(artist, 50)
+    if not top_tracks: return []
+
+    import asyncio
+    sem = asyncio.Semaphore(8)
+
+    async def _one(t):
+        async with sem:
+            try:
+                res = await fetch_track_info(u, artist, t)
+                if res and 'track' in res:
+                    return res
+            except Exception:
+                pass
+            # Spotify-style multi-artist strings ("A, B") never resolve on
+            # Last.fm — retry with just the lead artist before giving up.
+            if ',' in artist:
+                try:
+                    return await fetch_track_info(u, artist.split(',')[0].strip(), t)
+                except Exception:
+                    return None
+            return None
+
+    results = await asyncio.gather(*[_one(t) for t in top_tracks], return_exceptions=True)
+    
     user_tracks = []
-    for track in data:
-        if not isinstance(track, dict):
-            continue
-        # TopTrack wraps track in "track" field: {"track": {...}, "streams": N}
-        track_obj = track.get("track", track)
-        track_name = track_obj.get("name", "") or track_obj.get("trackName", "") or track_obj.get("title", "") or track_obj.get("titleRaw", "")
-        artist_raw = track_obj.get("artists") or track_obj.get("artist") or []
-        if isinstance(artist_raw, dict):
-            artist_raw = [artist_raw]
-        if not isinstance(artist_raw, list):
-            artist_raw = [str(artist_raw)]
-        matched = False
-        for a in artist_raw:
-            if isinstance(a, dict):
-                a_name = a.get("name", "")
-            else:
-                a_name = str(a)
-            if _normalize_artist_name(a_name) == artist_norm:
-                matched = True
-                break
-        if not matched:
-            continue
-        pc = 0
-        if isinstance(track.get("streams"), int):
-            pc = track["streams"]
-        elif isinstance(track.get("plays"), int):
-            pc = track["plays"]
-        elif isinstance(track_obj.get("playcount"), int):
-            pc = track_obj["playcount"]
-        if track_name and pc > 0:
-            user_tracks.append((track_name, pc))
+    for res in results:
+        if res and 'track' in res:
+            t_info = res['track']
+            pc = int(t_info.get('userplaycount', 0))
+            if pc > 0:
+                user_tracks.append((t_info['name'], pc))
+                
+    # Sort by user playcount descending
     user_tracks.sort(key=lambda x: x[1], reverse=True)
-    print(f"[DEBUG fetch_user_artist_tracks_lastfm] returning {len(user_tracks)} tracks: {user_tracks[:5]}")
     return user_tracks
 
 def _normalize_artist_name(name):
@@ -394,7 +235,7 @@ async def fetch_deezer_artist_image(session, artist_name):
     return None
 
 async def fetch_deezer_track_image(session, track_name, artist_name):
-    url = f"https://api.deezer.com/search/track?q={urllib.parse.quote(str(track_name) + ' ' + str(artist_name))}"
+    url = f"https://api.deezer.com/search/track?q={urllib.parse.quote(track_name + ' ' + artist_name)}"
     try:
         async with session.get(url, timeout=aiohttp.ClientTimeout(total=1.5)) as r:
             if r.status == 200:
@@ -408,9 +249,59 @@ async def fetch_deezer_track_image(session, track_name, artist_name):
     return None
 
 async def scrobble_bot_track(session, artist, track, album=None):
-    """No-op: stats.fm bot does not scrobble to Last.fm."""
-    return None
+    import os
+    import logging
+    BOT_LASTFM_SESSION_KEY = os.getenv("BOT_LASTFM_SESSION_KEY", "").strip().strip('"').strip("'")
+    
+    global LASTFM_API_KEY, LASTFM_API_SECRET
+    api_key = LASTFM_API_KEY.strip().strip('"').strip("'")
+    api_secret = LASTFM_API_SECRET.strip().strip('"').strip("'")
+    
+    if not BOT_LASTFM_SESSION_KEY:
+        return "NO_SESSION_KEY"
+    if not api_secret:
+        return "NO_API_SECRET"
+        
+    import hashlib
+    import time
+    timestamp = str(int(time.time()))
+    
+    # Scrobble
+    sc_params = {
+        'api_key': api_key,
+        'artist[0]': artist,
+        'method': 'track.scrobble',
+        'sk': BOT_LASTFM_SESSION_KEY,
+        'timestamp[0]': timestamp,
+        'track[0]': track
+    }
+    if album:
+        sc_params['album[0]'] = album
+    
+    sc_sig_string = ""
+    for k in sorted(sc_params.keys()):
+        sc_sig_string += f"{k}{sc_params[k]}"
+    sc_sig_string += api_secret
+    sc_params['api_sig'] = hashlib.md5(sc_sig_string.encode('utf-8')).hexdigest()
+    sc_params['format'] = 'json'
 
+    try:
+        # Scrobble
+        async with session.post("https://ws.audioscrobbler.com/2.0/", data=sc_params) as r_sc:
+            if r_sc.status == 200:
+                data = await r_sc.json()
+                if 'scrobbles' in data:
+                    logging.info(f"Successfully scrobbled {track} by {artist} to bot profile.")
+                    return True
+                return f"NO_SCROBBLES_IN_DATA_{data}"
+            else:
+                err_text = await r_sc.text()
+                logging.error(f"Bot scrobble failed with status {r_sc.status}: {err_text}")
+                return f"HTTP_{r_sc.status}_{err_text[:20]}"
+    except Exception as e:
+        logging.error(f"Bot scrobble request failed: {e}")
+        return f"EXC_{e}"
+    return "UNKNOWN_ERROR"
 
 _RELEASE_DATE_CACHE = {}
 _MB_GROUP_DATE_CACHE = {}
@@ -591,172 +482,6 @@ async def fetch_musicbrainz_artist_info(session, artist_name):
     except Exception as e:
         logging.error(f"MusicBrainz fetch error: {e}")
     return None
-
-
-# =============================================================================
-# stats.fm API functions (primary stats source)
-# =============================================================================
-from src.utils.statsfm import (
-    statsfm_user_top_tracks,
-    statsfm_user_top_artists,
-    statsfm_user_recent,
-    statsfm_user_currently_streaming,
-    statsfm_user_profile,
-    statsfm_search_artists,
-    statsfm_user_top_tracks_from_artist,
-)
-
-
-def _sfm_image(track_or_artist: Dict) -> List[Dict]:
-    """Build Last.fm-compatible image array from stats.fm image URL."""
-    img = track_or_artist.get("image")
-    if img:
-        return [{"#text": img, "size": "large"}]
-    return []
-
-
-async def sfm_fetch_top_artists(u: str, p: str = "overall", l: int = 10):
-    """Get top artists from stats.fm (returns Last.fm-compatible shape)."""
-    data = await statsfm_user_top_artists(u, limit=l)
-    if not data:
-        return None
-    artists = []
-    for a in data:
-        artists.append({
-            "name": a["name"],
-            "playcount": str(a["playcount"]),
-            "image": _sfm_image(a),
-        })
-    return {"topartists": {"artist": artists}}
-
-
-async def sfm_fetch_top_tracks(u: str, p: str = "overall", l: int = 10):
-    """Get top tracks from stats.fm (returns Last.fm-compatible shape)."""
-    data = await statsfm_user_top_tracks(u, limit=l)
-    if not data:
-        return None
-    tracks = []
-    for t in data:
-        tracks.append({
-            "name": t["name"],
-            "artist": {"name": t["artist"]},
-            "playcount": str(t["playcount"]),
-            "image": _sfm_image(t),
-        })
-    return {"toptracks": {"track": tracks}}
-
-
-async def sfm_fetch_top_albums(u: str, p: str = "overall", l: int = 10):
-    """Get top albums from stats.fm (returns Last.fm-compatible shape).
-    stats.fm doesn't expose top albums via public API, so returns empty."""
-    return {"topalbums": {"album": []}}
-
-
-async def sfm_fetch_now_playing(u: str, l: int = 1):
-    """Get now playing track from stats.fm (/streams/current, requires auth)."""
-    from datetime import datetime, timezone
-    data = await statsfm_user_currently_streaming(u)
-    print(f"[DEBUG sfm_fetch_now_playing] user={u} data={data!r}")
-    if not data:
-        print(f"[DEBUG sfm_fetch_now_playing] no data from stats.fm")
-        return None
-    # statsfm.js wraps single-item responses in ItemResponse: { item: {...} }
-    track_obj = data.get("item") if isinstance(data, dict) else None
-    if track_obj is None:
-        track_obj = data if isinstance(data, dict) else None
-    if not track_obj or not isinstance(track_obj, dict):
-        return None
-    # stats.fm may nest the actual track under a "track" key
-    inner = track_obj.get("track")
-    if isinstance(inner, dict):
-        track_obj = inner
-    # stats.fm /streams/current only returns currently playing tracks
-    is_np = True
-    # played_at for additional info (not required for now-playing detection)
-    played_at = track_obj.get("played_at") or track_obj.get("playedAt")
-    if played_at:
-        try:
-            pt = datetime.fromisoformat(str(played_at).replace("Z", "+00:00"))
-        except Exception:
-            pass
-    # artist may be a dict, string, or array of dicts
-    artist_raw = track_obj.get("artist") or track_obj.get("artists") or {}
-    if isinstance(artist_raw, list):
-        artist_name = artist_raw[0].get("name", "") if artist_raw and isinstance(artist_raw[0], dict) else str(artist_raw[0])
-    elif isinstance(artist_raw, dict):
-        artist_name = artist_raw.get("name", "") or ""
-    else:
-        artist_name = str(artist_raw) or ""
-    # track name
-    track_name = track_obj.get("name") or track_obj.get("track") or ""
-    # image may be a URL string or array of image objects
-    image = track_obj.get("image") or ""
-    if not image:
-        images = track_obj.get("images") or track_obj.get("image") or []
-        if isinstance(images, list) and images:
-            img0 = images[0]
-            image = img0.get("url", "") if isinstance(img0, dict) else str(img0)
-        elif isinstance(images, str):
-            image = images
-    # album
-    album_raw = track_obj.get("album") or {}
-    album_name = album_raw.get("name", "") if isinstance(album_raw, dict) else str(album_raw) or ""
-    track = {
-        "name": track_name if isinstance(track_name, str) else "",
-        "artist": {"#text": artist_name},
-        "album": {"#text": album_name},
-        "image": [{"#text": image, "size": "large"}] if image else [],
-        "@attr": {"nowplaying": "true"} if is_np else {},
-    }
-    return {"recenttracks": {"track": [track]}}
-
-
-async def sfm_fetch_user_profile(u: str):
-    """Get user profile from stats.fm (Last.fm alternative)."""
-    data = await statsfm_user_profile(u)
-    if not data:
-        return None
-    return {
-        "user": {
-            "name": data["username"],
-            "realname": data["display_name"],
-            "image": _sfm_image(data),
-        }
-    }
-
-
-# Smart wrappers: try stats.fm first, fall back to Last.fm
-async def fetch_top_artists_sfm_first(u, p='overall', l=10):
-    """Try stats.fm first, fall back to Last.fm."""
-    data = await sfm_fetch_top_artists(u, p, l)
-    if data:
-        return data
-    return await fetch_top_artists(u, p, l)
-
-
-async def fetch_top_tracks_sfm_first(u, p='overall', l=10):
-    """Try stats.fm first, fall back to Last.fm."""
-    data = await sfm_fetch_top_tracks(u, p, l)
-    if data:
-        return data
-    return await fetch_top_tracks(u, p, l)
-
-
-async def fetch_now_playing_sfm_first(u, l=1):
-    """Try stats.fm first, fall back to Last.fm."""
-    data = await sfm_fetch_now_playing(u, l)
-    if data:
-        return data
-    return await fetch_now_playing(u, l)
-
-
-async def fetch_user_profile_sfm_first(u):
-    """Try stats.fm first, fall back to Last.fm."""
-    data = await sfm_fetch_user_profile(u)
-    if data:
-        return data
-    return await fetch_user_profile(u)
-
 
 
 

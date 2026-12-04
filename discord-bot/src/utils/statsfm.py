@@ -1,40 +1,46 @@
 import aiohttp
+import asyncio
 import logging
 import os
-import time as _time
-from typing import Optional, Dict, List, Any
+import time
+import urllib.parse
+from datetime import datetime
+from typing import Optional, Dict, Any, List
 
 logger = logging.getLogger("statsfm")
 
 # --- stats.fm public REST API ---
 # Base URL from statsfm.js DefaultOptions: https://api.stats.fm/api
+# Version: v1
 # Routes from statsfm.js UsersManager:
-#   GET /users/{userId}
-#   GET /users/{userId}/streams/current   (currently playing, requires auth)
-#   GET /users/{userId}/streams/recent    (recently played, requires auth)
-#   GET /users/{userId}/top/tracks
-#   GET /users/{userId}/top/artists
-# stats.fm endpoints require OAuth Bearer token auth (STATSFM_AUTH_ACCESS_TOKEN).
-# Default host observed from stats.fm frontend network calls:
-STATSFM_BASE = os.getenv("STATSFM_API_BASE", "https://api-v2.stats.fm/api/v1")
+#   GET /users/{userId} - profile
+#   GET /users/{userId}/top/tracks - top tracks
+#   GET /users/{userId}/top/artists - top artists
+#   GET /users/{userId}/top/albums - top albums
+#   GET /users/{userId}/streams/recent - recent plays
+#
+# NOTE: stats.fm does NOT issue API keys for public data, but the endpoints are
+# subject to undocumented rate limits and schema changes.
+STATSFM_BASE = "https://api.stats.fm/api/v1"
 
 # Tiny in-memory TTL cache for stats.fm GETs
-_cache: dict = {}  # url -> (data, expiry_ts)
+_API_CACHE: dict = {}  # url -> (data, expires_monotonic)
 
 
-def _cache_get(url: str) -> Optional[Any]:
-    entry = _cache.get(url)
-    if entry is None:
-        return None
-    data, expiry = entry
-    if _time.monotonic() > expiry:
-        _cache.pop(url, None)
-        return None
-    return data
+def _cache_get(url):
+    entry = _API_CACHE.get(url)
+    if entry and entry[1] > time.monotonic():
+        return entry[0]
+    if entry:
+        _API_CACHE.pop(url, None)
+    return None
 
 
-def _cache_set(url: str, data: Any, ttl: int = 300) -> None:
-    _cache[url] = (data, _time.monotonic() + ttl)
+def _cache_set(url, data, ttl=300):
+    _API_CACHE[url] = (data, time.monotonic() + ttl)
+    if len(_API_CACHE) > 300:
+        for k in list(_API_CACHE.keys())[:60]:
+            _API_CACHE.pop(k, None)
 
 
 async def statsfm_get(path: str, params: Optional[Dict] = None, timeout_s: int = 10, ttl: int = 300, auth: bool = True) -> Optional[Dict[str, Any]]:
@@ -57,10 +63,7 @@ async def statsfm_get(path: str, params: Optional[Dict] = None, timeout_s: int =
                 pass
         async with aiohttp.ClientSession() as session:
             async with session.get(url, params=params, headers=headers, timeout=aiohttp.ClientTimeout(total=timeout_s)) as r:
-                print(f"[DEBUG statsfm_get] {r.status} {url} params={params} auth={auth}")
                 if r.status != 200:
-                    text = await r.text()
-                    print(f"[DEBUG statsfm_get] error response body: {text[:500]}")
                     logger.error(f"stats.fm API Error (status {r.status}) for {url}")
                     return None
                 try:
@@ -69,7 +72,6 @@ async def statsfm_get(path: str, params: Optional[Dict] = None, timeout_s: int =
                     logger.error(f"Failed to parse JSON from stats.fm API: {url}")
                     return None
 
-                print(f"[DEBUG statsfm_get] parsed data keys={list(data.keys()) if isinstance(data, dict) else type(data).__name__}")
                 _cache_set(url, data, ttl=ttl)
                 return data
     except Exception as e:
@@ -77,36 +79,47 @@ async def statsfm_get(path: str, params: Optional[Dict] = None, timeout_s: int =
         return None
 
 
-# ---------------------------------------------------------------------------
-# Response normalisation helpers
-# ---------------------------------------------------------------------------
+def _extract_track(item: Dict) -> Optional[Dict]:
+    """Extract track info from stats.fm top/tracks item."""
+    track = item.get("track")
+    if not track:
+        return None
+    artists = track.get("artists", [])
+    artist_name = artists[0].get("name") if artists else track.get("artistName") or "Unknown"
+    return {
+        "name": track.get("name") or "Unknown",
+        "artist": artist_name,
+        "playcount": item.get("streams") or 0,
+        "image": track.get("image") or None,
+        "duration_ms": track.get("durationMs") or 0,
+    }
 
-def _sfm_image(track_or_artist: Dict) -> List[Dict]:
-    """Build Last.fm-compatible image array from stats.fm image URL."""
-    img = track_or_artist.get("image")
-    if img:
-        return [{"#text": img, "size": "large"}]
-    return []
 
+def _extract_artist(item: Dict) -> Optional[Dict]:
+    """Extract artist info from stats.fm top/artists item."""
+    artist = item.get("artist")
+    if not artist:
+        return None
+    return {
+        "name": artist.get("name") or "Unknown",
+        "playcount": item.get("streams") or 0,
+        "image": artist.get("image") or None,
+        "followers": artist.get("followers") or 0,
+    }
 
-# ---------------------------------------------------------------------------
-# stats.fm API wrappers (return Last.fm-compatible shapes where useful)
-# ---------------------------------------------------------------------------
 
 async def statsfm_user_top_tracks(username: str, limit: int = 10) -> Optional[List[Dict]]:
     """Get a user's top tracks from stats.fm."""
-    print(f"[DEBUG statsfm_user_top_tracks] user={username!r} limit={limit}")
     data = await statsfm_get(f"users/{username}/top/tracks", {"limit": limit})
-    print(f"[DEBUG statsfm_user_top_tracks] data={type(data).__name__} keys={list(data.keys()) if isinstance(data, dict) else 'n/a'}")
     if not data:
-        print("[DEBUG statsfm_user_top_tracks] no data")
         return None
-    # stats.fm wraps results in {items: [...]}
-    items = data.get("items") if isinstance(data, dict) else None
-    if items is None:
-        items = data if isinstance(data, list) else []
-    print(f"[DEBUG statsfm_user_top_tracks] returning {len(items)} items")
-    return items
+    items = data.get("items") or []
+    tracks = []
+    for item in items:
+        t = _extract_track(item)
+        if t:
+            tracks.append(t)
+    return tracks[:limit]
 
 
 async def statsfm_user_top_artists(username: str, limit: int = 10) -> Optional[List[Dict]]:
@@ -114,10 +127,13 @@ async def statsfm_user_top_artists(username: str, limit: int = 10) -> Optional[L
     data = await statsfm_get(f"users/{username}/top/artists", {"limit": limit})
     if not data:
         return None
-    items = data.get("items") if isinstance(data, dict) else None
-    if items is None:
-        items = data if isinstance(data, list) else []
-    return items
+    items = data.get("items") or []
+    artists = []
+    for item in items:
+        a = _extract_artist(item)
+        if a:
+            artists.append(a)
+    return artists[:limit]
 
 
 async def statsfm_user_recent(username: str, limit: int = 10) -> Optional[List[Dict]]:
@@ -125,15 +141,21 @@ async def statsfm_user_recent(username: str, limit: int = 10) -> Optional[List[D
     data = await statsfm_get(f"users/{username}/streams/recent", {"limit": limit}, ttl=30)
     if not data:
         return None
-    return data
-
-
-async def statsfm_user_currently_streaming(username: str) -> Optional[Dict]:
-    """Get a user's currently playing track from stats.fm (/streams/current)."""
-    data = await statsfm_get(f"users/{username}/streams/current", ttl=15)
-    if not data:
-        return None
-    return data
+    items = data.get("items") or data.get("streams") or []
+    tracks = []
+    for item in items:
+        track = item.get("track")
+        if not track:
+            continue
+        artists = track.get("artists", [])
+        artist_name = artists[0].get("name") if artists else track.get("artistName") or "Unknown"
+        tracks.append({
+            "name": track.get("name") or "Unknown",
+            "artist": artist_name,
+            "played_at": item.get("playedAt") or None,
+            "image": track.get("image") or None,
+        })
+    return tracks[:limit]
 
 
 async def statsfm_user_profile(username: str) -> Optional[Dict]:
@@ -141,7 +163,13 @@ async def statsfm_user_profile(username: str) -> Optional[Dict]:
     data = await statsfm_get(f"users/{username}")
     if not data:
         return None
-    return data
+    item = data.get("item", {})
+    return {
+        "username": item.get("customId") or item.get("displayName") or username,
+        "display_name": item.get("displayName") or "",
+        "image": item.get("image") or None,
+        "is_pro": item.get("isPro") or False,
+    }
 
 
 async def test_statsfm(username: str):
@@ -153,43 +181,3 @@ async def test_statsfm(username: str):
         return False, f"stats.fm returned empty/invalid for user '{username}'", None
     except Exception as e:
         return False, f"stats.fm test failed: {e}", None
-
-
-async def statsfm_search_artists(query: str, limit: int = 10) -> Optional[List[Dict]]:
-    """Search for artists by name via /v1/search. Returns list of artist dicts with id/name."""
-    data = await statsfm_get("search", {"query": query, "type": "artist", "limit": limit}, ttl=300)
-    print(f"[DEBUG statsfm_search_artists] query={query!r} raw data={data!r}")
-    if not data:
-        return None
-    items = data.get("items") if isinstance(data, dict) else None
-    artists_section = items.get("artists") if isinstance(items, dict) else None
-    if artists_section is None:
-        artists_section = items if isinstance(items, list) else []
-    print(f"[DEBUG statsfm_search_artists] artists_section={artists_section!r}")
-    artists = []
-    for item in artists_section:
-        if not isinstance(item, dict):
-            continue
-        item_type = item.get("type", "")
-        # Items in the 'artists' section don't have a 'type' field; only skip if type is
-        # explicitly set to something other than 'artist'
-        if item_type and item_type != "artist":
-            continue
-        artist_data = item.get("item") or item
-        artist_id = artist_data.get("id")
-        artist_name = artist_data.get("name", "")
-        if artist_id and artist_name:
-            artists.append({"id": artist_id, "name": artist_name})
-    print(f"[DEBUG statsfm_search_artists] returning {len(artists)} artists: {artists}")
-    return artists
-
-
-async def statsfm_user_top_tracks_from_artist(username: str, artist_id: int, limit: int = 100) -> Optional[List[Dict]]:
-    """Get a user's top tracks for a specific artist via /users/{userId}/top/artists/{artistId}/tracks."""
-    data = await statsfm_get(f"users/{username}/top/artists/{artist_id}/tracks", {"limit": limit}, ttl=300)
-    if not data:
-        return None
-    items = data.get("items") if isinstance(data, dict) else None
-    if items is None:
-        items = data if isinstance(data, list) else []
-    return items

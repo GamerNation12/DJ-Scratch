@@ -15,7 +15,7 @@ async def enhance_global_leaderboard(bot, lb, command_author, artist_name, track
     
     # Fetch lnames
     uids = list(uid_dict.keys())
-    tasks_lnames = [get_lastfm_username(int(uid)) for uid in uids]
+    tasks_lnames = [get_statsfm_username(int(uid)) for uid in uids]
     lnames = await asyncio.gather(*tasks_lnames)
     
     # Fetch live playcounts
@@ -66,7 +66,7 @@ async def enhance_global_leaderboard(bot, lb, command_author, artist_name, track
 
 async def process_global_whoknows(user, artist_name, bot):
     if not artist_name:
-        username = await get_lastfm_username(user.id)
+        username = await get_statsfm_username(user.id)
         if not username: return Theme.get_error_embed(description="Link account or provide an artist name."), None
         np_data = await fetch_now_playing(username, 1)
         try: artist_name = np_data['recenttracks']['track'][0]['artist']['#text']
@@ -92,7 +92,7 @@ async def process_global_whoknowstrack(user, query, bot):
         parts = query.split("|")
         artist_name, track_name = parts[0].strip(), parts[1].strip()
     else:
-        username = await get_lastfm_username(user.id)
+        username = await get_statsfm_username(user.id)
         if not username: return Theme.get_error_embed(description="Link account or provide an artist|track name."), None
         np_data = await fetch_now_playing(username, 1)
         try:
@@ -120,7 +120,7 @@ async def process_global_whoknowsalbum(user, query, bot):
         parts = query.split("|")
         artist_name, album_name = parts[0].strip(), parts[1].strip()
     else:
-        username = await get_lastfm_username(user.id)
+        username = await get_statsfm_username(user.id)
         if not username: return Theme.get_error_embed(description="Link account or provide an artist|album name."), None
         np_data = await fetch_now_playing(username, 1)
         try:

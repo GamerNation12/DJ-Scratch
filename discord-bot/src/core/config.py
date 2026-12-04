@@ -25,15 +25,12 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 POSTGRES_URL = os.getenv("POSTGRES_URL", "").strip()
 
 # No hardcoded fallbacks: secrets must come from the environment (.env locally,
-# server env vars in production). Fail fast with a clear message instead of
-# silently running with someone else's key.
+# server env vars in production). Last.fm keys are optional now that stats.fm is
+# the primary data source.
 LASTFM_API_KEY = os.getenv("LASTFM_API_KEY", "").strip().strip('"').strip("'")
 LASTFM_API_SECRET = os.getenv("LASTFM_API_SECRET", "").strip().strip('"').strip("'")
-if not LASTFM_API_KEY or not LASTFM_API_SECRET:
-    raise RuntimeError(
-        "LASTFM_API_KEY / LASTFM_API_SECRET are not set. "
-        "Add them to your .env (see .env.example) or server environment."
-    )
+
+# stats.fm auth access token (optional for public endpoints, required for /streams/current).
 STATSFM_AUTH_ACCESS_TOKEN = os.getenv("STATSFM_AUTH_ACCESS_TOKEN", "").strip().strip('"').strip("'")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 
@@ -60,7 +57,6 @@ CURRENT_UPDATE_MESSAGE = """🎉 **DJ Scratch Update `v1.4.0`** 🎉
 from src.core.theme import Theme
 
 LASTFM_COLOR = Theme.PRIMARY
-STATSFM_COLOR = Theme.PRIMARY
 
 PERIOD_MAP = {
     '7d': '7day',

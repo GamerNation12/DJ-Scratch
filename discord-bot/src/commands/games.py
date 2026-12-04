@@ -292,7 +292,7 @@ class GamesCog(commands.Cog):
 
         username = await get_statsfm_username(user.id)
         if not username:
-            msg = "You need to link your stats.fm first using `/login`!"
+            msg = "You need to link your Last.fm first using `/login`!"
             if isinstance(context, discord.Interaction):
                 await context.followup.send(msg)
             else:
@@ -326,7 +326,7 @@ class GamesCog(commands.Cog):
         img_bytes = None
 
         # Download image with timeout + retries across a few albums.
-        # stats.fm image CDN occasionally stalls -> previously raised
+        # Last.fm image CDN occasionally stalls -> previously raised
         # aiohttp SocketTimeoutError and killed the command with a traceback.
         session = self.bot.session
         candidates = random.sample(albums, min(len(albums), 5))
@@ -454,7 +454,7 @@ class GamesCog(commands.Cog):
 
         username = await get_statsfm_username(user.id)
         if not username:
-            msg = "You need to link your stats.fm first using `/login`!"
+            msg = "You need to link your Last.fm first using `/login`!"
             if isinstance(context, discord.Interaction):
                 await context.followup.send(msg)
             else:

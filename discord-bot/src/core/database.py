@@ -12,6 +12,8 @@ name_cache_task = None
 import time as _time
 _USER_BUNDLE_CACHE: dict = {}  # user_id -> (bundle_dict, expires)
 _USER_BUNDLE_TTL = 120.0
+_LASTFM_USER_CACHE: dict = {}  # user_id -> (username_or_None, expires)
+_LASTFM_USER_TTL = 300.0
 _STATSFM_USER_CACHE: dict = {}  # user_id -> (username_or_None, expires)
 _STATSFM_USER_TTL = 300.0
 
@@ -32,9 +34,11 @@ def _bundle_set(uid: str, bundle: dict):
 def invalidate_user_cache(uid=None):
     if uid is None:
         _USER_BUNDLE_CACHE.clear()
+        _LASTFM_USER_CACHE.clear()
         _STATSFM_USER_CACHE.clear()
     else:
         _USER_BUNDLE_CACHE.pop(str(uid), None)
+        _LASTFM_USER_CACHE.pop(str(uid), None)
         _STATSFM_USER_CACHE.pop(str(uid), None)
 
 
@@ -45,7 +49,7 @@ async def get_user_bundle(user_id):
     if cached is not None:
         return cached
     bundle = {
-        'statsfm_username': None, 'listenbrainz_username': None, 'fm_mode': 'full', 'show_features': False,
+        'statsfm_username': None, 'lastfm_username': None, 'listenbrainz_username': None, 'fm_mode': 'full', 'show_features': False,
         'show_track_playcount': True, 'data_source': 'combined',
         'embed_color': None, 'timezone': 'UTC', 'private_mode': False,
         'update_notifs': True, 'last_update_seen': '',
@@ -55,7 +59,7 @@ async def get_user_bundle(user_id):
     try:
         async with db_pool.acquire() as conn:
             row = await conn.fetchrow(
-                "SELECT statsfm_username, listenbrainz_username, fm_mode, show_features, show_track_playcount,"
+                "SELECT statsfm_username, lastfm_username, listenbrainz_username, fm_mode, show_features, show_track_playcount,"
                 " data_source, embed_color, timezone, private_mode,"
                 " update_notifs, last_update_seen"
                 " FROM user_settings WHERE user_id=$1", uid)
@@ -78,6 +82,8 @@ async def get_user_bundle(user_id):
     _bundle_set(uid, bundle)
     if bundle['statsfm_username']:
         _STATSFM_USER_CACHE[uid] = (bundle['statsfm_username'], _time.monotonic() + _STATSFM_USER_TTL)
+    if bundle['lastfm_username']:
+        _LASTFM_USER_CACHE[uid] = (bundle['lastfm_username'], _time.monotonic() + _LASTFM_USER_TTL)
     return bundle
 
 async def _poll_name_cache():
@@ -142,6 +148,7 @@ async def init_db():
                     CREATE TABLE IF NOT EXISTS user_settings (
                         user_id TEXT PRIMARY KEY,
                         statsfm_username TEXT,
+                        lastfm_username TEXT,
                         fm_mode TEXT,
                         show_features BOOLEAN DEFAULT FALSE,
                         data_source TEXT DEFAULT 'combined',
@@ -207,6 +214,10 @@ async def init_db():
                     pass
                 try:
                     await conn.execute("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS statsfm_username TEXT")
+                except Exception:
+                    pass
+                try:
+                    await conn.execute("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS lastfm_username TEXT")
                 except Exception:
                     pass
                 try:
@@ -1273,39 +1284,11 @@ async def unlink_user(user_id):
     if not db_pool: return False
     try:
         async with db_pool.acquire() as conn:
-            await conn.execute("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS statsfm_username TEXT")
-            await conn.execute("UPDATE user_settings SET statsfm_username = NULL WHERE user_id=$1", str(user_id))
+            await conn.execute("UPDATE user_settings SET statsfm_username = NULL, lastfm_username = NULL WHERE user_id=$1", str(user_id))
             invalidate_user_cache(user_id)
             return True
     except Exception as e:
         print(f"{Log.RED}>>> Error unlinking user {user_id}: {e}{Log.RESET}")
-        return False
-
-async def set_statsfm_username(user_id, username):
-    """Link a stats.fm username for a user."""
-    if not db_pool: return
-    try:
-        async with db_pool.acquire() as conn:
-            await conn.execute("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS statsfm_username TEXT")
-            await conn.execute("""
-                INSERT INTO user_settings (user_id, statsfm_username) VALUES ($1, $2)
-                ON CONFLICT (user_id) DO UPDATE SET statsfm_username = $2
-            """, str(user_id), username)
-    except Exception as e:
-        print(f"{Log.RED}>>> Error setting statsfm_username: {e}{Log.RESET}")
-
-async def clear_statsfm(user_id):
-    """Disconnect stats.fm: drop stored username. Returns True on success."""
-    if not db_pool: return False
-    try:
-        async with db_pool.acquire() as conn:
-            await conn.execute("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS statsfm_username TEXT")
-            await conn.execute(
-                "UPDATE user_settings SET statsfm_username = NULL WHERE user_id=$1", str(user_id))
-            invalidate_user_cache(user_id)
-            return True
-    except Exception as e:
-        print(f"{Log.RED}>>> Error clearing statsfm {user_id}: {e}{Log.RESET}")
         return False
 
 async def clear_user_spotify(user_id):

@@ -486,7 +486,7 @@ class StatusCog(commands.Cog):
             try:
                 async with db_pool.acquire() as conn:
                     rows = await conn.fetch(
-                        "SELECT user_id FROM user_settings WHERE statsfm_username IS NOT NULL "
+                        "SELECT user_id FROM user_settings WHERE lastfm_username IS NOT NULL "
                         "AND (last_active IS NULL OR last_active > CURRENT_TIMESTAMP - INTERVAL '14 days')")
             except Exception:
                 rows = []
@@ -603,7 +603,7 @@ class StatusCog(commands.Cog):
                 from src.core.database import db_pool
                 async with db_pool.acquire() as conn:
                     rows = await conn.fetch(
-                        "SELECT user_id FROM user_settings WHERE statsfm_username IS NOT NULL "
+                        "SELECT user_id FROM user_settings WHERE lastfm_username IS NOT NULL "
                         "AND (last_active IS NULL OR last_active > CURRENT_TIMESTAMP - INTERVAL '14 days')")
             except Exception as e:
                 return await ctx.send(f"Couldn't load users: {e}")

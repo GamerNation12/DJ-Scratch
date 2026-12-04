@@ -3,7 +3,6 @@ from src.core.config import Log
 import discord
 from discord.ext import commands
 from discord import app_commands
-from discord.ui import Modal, TextInput, Button
 import io
 
 from src.core.database import format_name
@@ -186,75 +185,7 @@ async def get_target_user(ctx, arg_string: str = None):
         cleaned_args = None
             
     return target_user, cleaned_args
-            
-            
 
-class StatsFMLoginModal(Modal, title="🔗 Connect Your stats.fm Account"):
-    username = TextInput(
-        label="stats.fm Username",
-        placeholder="Enter your stats.fm username (e.g., CoolUser123)",
-        required=True,
-        max_length=50,
-    )
-
-    async def on_submit(self, interaction: discord.Interaction):
-        from src.core.events import get_statsfm_username
-        from src.core.database import set_statsfm_username
-        from src.utils.statsfm import statsfm_user_profile
-
-        username = self.username.value.strip()
-
-        # Validate username against stats.fm API
-        try:
-            data = await statsfm_user_profile(username)
-            if not data:
-                await interaction.response.send_message(
-                    embed=Theme.get_error_embed(
-                        title="❌ User Not Found",
-                        description=f"Could not find a stats.fm user named **{username}**.\n\n"
-                                    "Make sure you spelled it correctly and that your account exists at [stats.fm](https://stats.fm/).",
-                    ),
-                    ephemeral=True,
-                )
-                return
-        except Exception as e:
-            await interaction.response.send_message(
-                embed=Theme.get_error_embed(
-                    title="❌ Validation Error",
-                    description=f"Could not verify your stats.fm username. Please try again later.\n\nError: {type(e).__name__}",
-                ),
-                ephemeral=True,
-            )
-            return
-
-        # Save to database
-        try:
-            await set_statsfm_username(str(interaction.user.id), username)
-        except Exception as e:
-            await interaction.response.send_message(
-                embed=Theme.get_error_embed(
-                    title="❌ Database Error",
-                    description="Failed to save your stats.fm username. Please try again later.",
-                ),
-                ephemeral=True,
-            )
-            return
-
-        embed = Theme.get_success_embed(
-            title="✅ stats.fm Linked!",
-            description=f"Your stats.fm account **{username}** has been linked.\n\n"
-                        "DJ Scratch will now use stats.fm for your listening history.",
-        )
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class StatsFMView(discord.ui.View):
-    def __init__(self, user_id: int):
-        super().__init__(timeout=None)
-        self.user_id = user_id
-    @discord.ui.button(label="Enter stats.fm Username", emoji="📝", style=discord.ButtonStyle.primary, custom_id="sfm_modal")
-    async def modal_button(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_modal(StatsFMLoginModal())
 
 
 class LastFmCog(commands.Cog):
@@ -283,58 +214,70 @@ class LastFmCog(commands.Cog):
         await interaction.response.defer(ephemeral=True)
         cd = await self.bot.get_avatar_cooldown()
         status_msg = f"⏳ Avatar is on cooldown for **{cd//60}m {cd%60}s**." if cd > 0 else "✅ Avatar is **ready** to be updated!"
-        from src.core.events import get_statsfm_username, ApplyAvatarView, STATSFM_COLOR
+        from src.core.events import get_statsfm_username, ApplyAvatarView, LASTFM_COLOR
+        from src.utils.statsfm import statsfm_user_recent, statsfm_user_currently_streaming
         try:
             username = await get_statsfm_username(interaction.user.id)
             if username:
-                from src.utils.api import sfm_fetch_now_playing
-                data = await sfm_fetch_now_playing(username)
-                if data and 'recenttracks' in data and data['recenttracks']['track']:
-                    tracks = data['recenttracks']['track']
-                    t = tracks[0]
-                    is_p = bool(t.get('@attr', {}).get('nowplaying'))
-
+                # Prefer currently playing, fall back to recent.
+                data = await statsfm_user_currently_streaming(username)
+                t = None
+                is_p = False
+                if data:
+                    track_info = data.get('track') or data
+                    is_p = True
+                else:
+                    recent = await statsfm_user_recent(username, 2)
+                    if recent:
+                        track_info = recent[0].get('track') or recent[0]
+                        is_p = False
+                
+                if track_info:
+                    track_info = track_info if isinstance(track_info, dict) else {}
+                    artists = track_info.get('artists', [])
+                    artist = artists[0].get('name') if artists else track_info.get('artistName', '')
+                    song = track_info.get('name') or ''
+                    album = track_info.get('album') or ''
+                    img = track_info.get('image') or ''
+                    
                     if last_song:
-                        if is_p and len(tracks) > 1:
-                            t = tracks[1]
+                        # stats.fm recent returns most recent first; if we want last completed, take index 1
+                        if not is_p and len(recent) > 1:
+                            track_info = recent[1].get('track') or recent[1]
+                            artists = track_info.get('artists', [])
+                            artist = artists[0].get('name') if artists else track_info.get('artistName', '')
+                            song = track_info.get('name') or ''
+                            album = track_info.get('album') or ''
+                            img = track_info.get('image') or ''
                         is_p = True
-
-                    if is_p:
-                        artist = t.get('artist', {}).get('name', '')
-                        song = t.get('name', '')
-                        img = ''
-                        img_list = t.get('image') or []
-                        if img_list:
-                            img = img_list[-1].get('#text', '')
-                        album = t.get('album', {}).get('#text', '')
-
-                        if img:
-                            title = "Bot Avatar Preview (Last Played)" if last_song else "Bot Avatar Preview"
-                            desc = f"Last track: **{song}** by **{artist}**" if last_song else f"Current track: **{song}** by **{artist}**"
-                            preview_embed = Theme.get_embed(
-                                title=title,
-                                description=desc,
-                                color=STATSFM_COLOR
-                            )
+                    
+                    if img:
+                        title = "Bot Avatar Preview (Last Played)" if last_song else "Bot Avatar Preview"
+                        desc = f"Last track: **{song}** by **{artist}**" if last_song else f"Current track: **{song}** by **{artist}**"
+                        preview_embed = Theme.get_embed(
+                            title=title, 
+                            description=desc, 
+                            color=LASTFM_COLOR
+                        )
                             preview_embed.set_author(name=format_name(interaction.user), icon_url=img)
-
+                            
                             from src.utils.images import get_circular_pfp_file
                             pfp_file = await get_circular_pfp_file(img)
-
+                            
                             view = ApplyAvatarView(self.bot, artist, img, original_user=interaction.user, track=song, album=album)
-
+                            
                             if pfp_file:
                                 preview_embed.set_image(url="attachment://pfp_preview.png")
                                 msg = await interaction.followup.send(content=status_msg, file=pfp_file, embed=preview_embed, view=view, ephemeral=True, wait=True)
                             else:
                                 preview_embed.set_image(url=img)
                                 msg = await interaction.followup.send(content=status_msg, embed=preview_embed, view=view, ephemeral=True, wait=True)
-
+                                
                             view.original_msg = msg
                             return
         except Exception as e:
             pass
-
+            
         await interaction.followup.send(content=status_msg, ephemeral=True)
 
     @app_commands.command(name="privacy", description="Toggle privacy mode to hide your profile from public stats")
@@ -375,34 +318,58 @@ class LastFmCog(commands.Cog):
         else:
             await send_func(content="Database is not available right now. Please try again later.")
 
-    @app_commands.command(name="login", description="Link your stats.fm account")
+    @app_commands.command(name="login", description="Securely login and link your stats.fm account")
     @app_commands.allowed_installs(guilds=True, users=True)
     @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
     async def login_slash(self, interaction: discord.Interaction):
-        # Defer FIRST: Discord only waits 3s for the first reply
+        # Defer FIRST: Discord only waits 3s for the first reply, and a busy
+        # event loop can burn that before we even reach the DB call (10062).
+        # Deferring buys 15 minutes; the real message goes via followup.
         await interaction.response.defer(ephemeral=True)
         try:
             from src.core.events import get_statsfm_username
-            from src.core.database import set_statsfm_username
             username = await get_statsfm_username(interaction.user.id)
+            spotify_linked = await _is_spotify_linked(interaction.user.id)
+
+            if username and spotify_linked:
+                embed = Theme.get_embed(
+                    title="✅ All Linked",
+                    description=f"stats.fm linked as **{username}**.\n🎵 Spotify linked — remote control and the Music dashboard are ready.",
+                    color=discord.Color.green()
+                )
+                return await interaction.followup.send(embed=embed, ephemeral=True)
 
             if username:
                 embed = Theme.get_embed(
                     title="✅ stats.fm Linked",
                     description=f"You are logged in as **{username}**.\n\n"
-                                "Your stats will now come from stats.fm instead of stats.fm.\n\n"
-                                "If you want to switch accounts, use `/logout` first.",
+                                "🎵 Spotify is **not** linked yet — add it for playback control (`/play`), likes, and the Music dashboard.\n\n"
+                                "If you want to switch stats.fm accounts, use `/logout` first.",
                     color=discord.Color.green()
                 )
-                return await interaction.followup.send(embed=embed, ephemeral=True)
+                # Send first so we have a message id: the callback PATCHes this
+                # message with fresh status once Spotify is linked.
+                msg = await interaction.followup.send(embed=embed, ephemeral=True, wait=True)
+                view = discord.ui.View()
+                view.add_item(discord.ui.Button(
+                    label="Login with Spotify",
+                    url=_spotify_login_url(interaction.user.id, interaction.channel_id, msg.id),
+                    emoji="🎵"))
+                return await msg.edit(embed=embed, view=view)
 
             desc = ("**DJ Scratch uses stats.fm to track your listening history.**\n\n"
-                    "Enter your stats.fm username to link your account.\n\n"
-                    "*(Don't have a stats.fm account? Create one at [stats.fm](https://stats.fm/) and connect your Spotify!)*")
-            embed = Theme.get_embed(title="🔗 Connect Your stats.fm Account", description=desc, color=discord.Color.blue())
+                    "To link your stats.fm account, use the web portal or provide your stats.fm username.\n\n"
+                    "*(Don't have a stats.fm account? Create one at [stats.fm](https://stats.fm/join)!)*")
+            if spotify_linked:
+                desc += "\n\n🎵 Spotify already linked."
+            embed = Theme.get_embed(title="🔗 Connect Your Music", description=desc, color=discord.Color.red())
 
             msg = await interaction.followup.send(embed=embed, ephemeral=True, wait=True)
-            view = StatsFMView(interaction.user.id)
+            view = discord.ui.View()
+            view.add_item(discord.ui.Button(
+                label="Login with Spotify",
+                url=_spotify_login_url(interaction.user.id, interaction.channel_id, msg.id),
+                emoji="🎵"))
             await msg.edit(embed=embed, view=view)
         except Exception as e:
             import traceback
@@ -478,9 +445,9 @@ class LastFmCog(commands.Cog):
     @app_commands.command(name="fm", description="View what you are currently listening to")
     @app_commands.describe(mode="Choose embed style")
     @app_commands.choices(mode=[
-        app_commands.Choice(name="1 track", value="1"),
-        app_commands.Choice(name="2 tracks", value="2"),
-        app_commands.Choice(name="3 tracks", value="3"),
+        app_commands.Choice(name="Full Embed", value="full"),
+        app_commands.Choice(name="Compact (1 line)", value="compact"),
+        app_commands.Choice(name="Stats (Detailed)", value="stats"),
     ])
     @app_commands.allowed_installs(guilds=True, users=True)
     @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
@@ -490,7 +457,7 @@ class LastFmCog(commands.Cog):
             m = mode.value
         else:
             m = await self.bot.get_user_fm_mode(interaction.user.id)
-            if not m: m = "1"
+            if not m: m = "full"
         
         result, is_p = await self.bot.process_fm(interaction, interaction.user, mode=m)
         if result is None:
@@ -852,48 +819,68 @@ class LastFmCog(commands.Cog):
         cd = await self.bot.get_avatar_cooldown()
         status_msg = f"⏳ Avatar is on cooldown for **{cd//60}m {cd%60}s**." if cd > 0 else "✅ Avatar is **ready** to be updated!"
 
-        from src.core.events import fetch_now_playing, get_statsfm_username, ApplyAvatarView, STATSFM_COLOR
+        from src.core.events import get_statsfm_username, ApplyAvatarView, LASTFM_COLOR
+        from src.utils.statsfm import statsfm_user_currently_streaming, statsfm_user_recent
         try:
             username = await get_statsfm_username(ctx.author.id)
             if username:
-                data = await fetch_now_playing(username)
-                if data and 'recenttracks' in data and data['recenttracks']['track']:
-                    t = data['recenttracks']['track'][0]
-                    is_p = bool(t.get('@attr', {}).get('nowplaying'))
+                data = await statsfm_user_currently_streaming(username)
+                t = None
+                is_p = False
+                if data:
+                    track_info = data.get('track') or data
+                    is_p = True
+                else:
+                    recent = await statsfm_user_recent(username, 1)
+                    if recent:
+                        track_info = recent[0].get('track') or recent[0]
+                        is_p = False
+                
+                if track_info:
+                    track_info = track_info if isinstance(track_info, dict) else {}
+                    artists = track_info.get('artists', [])
+                    artist = artists[0].get('name') if artists else track_info.get('artistName', '')
+                    song = track_info.get('name') or ''
+                    album = track_info.get('album') or ''
+                    img = track_info.get('image') or ''
+                    
                     if is_p:
-                        artist = t.get('artist', {}).get('name', '')
-                        song = t.get('name', '')
-                        img = ''
-                        img_list = t.get('image') or []
-                        if img_list:
-                            img = img_list[-1].get('#text', '')
-                        album = t.get('album', {}).get('#text', '')
+                        try:
+                            from src.core.spotify import get_spotify_track_info
+                            session = getattr(self.bot, 'session', None)
+                            if session:
+                                s_info = await get_spotify_track_info(session, artist, song)
+                                if s_info and s_info.get("image_url"):
+                                    if not img or "2a96cbd8b46e442fc41c2b86b821562f" in img:
+                                        img = s_info.get("image_url")
+                        except Exception as e:
+                            print(f"{Log.RED}>>> Spotify fetch error in cd_prefix: {e}{Log.RESET}")
 
                         if img:
                             preview_embed = Theme.get_embed(
-                                title="Bot Avatar Preview",
-                                description=f"Current track: **{song}** by **{artist}**",
-                                color=STATSFM_COLOR
+                                title="Bot Avatar Preview", 
+                                description=f"Current track: **{song}** by **{artist}**", 
+                                color=LASTFM_COLOR
                             )
                             preview_embed.set_author(name=format_name(ctx.author), icon_url=img)
-
+                            
                             from src.utils.images import get_circular_pfp_file
                             pfp_file = await get_circular_pfp_file(img)
-
+                            
                             view = ApplyAvatarView(self.bot, artist, img, original_user=ctx.author, track=song, album=album)
-
+                            
                             if pfp_file:
                                 preview_embed.set_image(url="attachment://pfp_preview.png")
                                 msg = await ctx.send(content=status_msg, file=pfp_file, embed=preview_embed, view=view)
                             else:
                                 preview_embed.set_image(url=img)
                                 msg = await ctx.send(content=status_msg, embed=preview_embed, view=view)
-
+                                
                             view.original_msg = msg
                             return
         except Exception as e:
             pass
-
+            
         await ctx.send(content=status_msg)
 
     @commands.command(name="cd2", aliases=["c2"])
@@ -901,79 +888,107 @@ class LastFmCog(commands.Cog):
         cd = await self.bot.get_avatar_cooldown()
         status_msg = f"⏳ Avatar is on cooldown for **{cd//60}m {cd%60}s**." if cd > 0 else "✅ Avatar is **ready** to be updated!"
 
-        from src.core.events import get_statsfm_username, ApplyAvatarView, STATSFM_COLOR
+        from src.core.events import get_statsfm_username, ApplyAvatarView, LASTFM_COLOR
+        from src.utils.statsfm import statsfm_user_recent
         try:
             username = await get_statsfm_username(ctx.author.id)
             if username:
-                from src.utils.api import sfm_fetch_now_playing
-                data = await sfm_fetch_now_playing(username)
-                if data and 'recenttracks' in data and data['recenttracks']['track']:
-                    tracks = data['recenttracks']['track']
-                    t = tracks[0]
-                    is_p = bool(t.get('@attr', {}).get('nowplaying'))
+                recent = await statsfm_user_recent(username, 2)
+                if recent:
+                    track_info = recent[0].get('track') or recent[0]
+                    # If there's a second track, use it as last completed
+                    if len(recent) > 1:
+                        track_info = recent[1].get('track') or recent[1]
+                    
+                    track_info = track_info if isinstance(track_info, dict) else {}
+                    artists = track_info.get('artists', [])
+                    artist = artists[0].get('name') if artists else track_info.get('artistName', '')
+                    song = track_info.get('name') or ''
+                    album = track_info.get('album') or ''
+                    img = track_info.get('image') or ''
+                    
+                    try:
+                        from src.core.spotify import get_spotify_track_info
+                        session = getattr(self.bot, 'session', None)
+                        if session:
+                            s_info = await get_spotify_track_info(session, artist, song)
+                            if s_info and s_info.get("image_url"):
+                                if not img or "2a96cbd8b46e442fc41c2b86b821562f" in img:
+                                    img = s_info.get("image_url")
+                    except Exception as e:
+                        print(f"{Log.RED}>>> Spotify fetch error in cd2_prefix: {e}{Log.RESET}")
 
-                    if is_p and len(tracks) > 1:
-                        t = tracks[1]
-                    is_p = True
-
-                    if is_p:
-                        artist = t.get('artist', {}).get('name', '')
-                        song = t.get('name', '')
-                        img = ''
-                        img_list = t.get('image') or []
-                        if img_list:
-                            img = img_list[-1].get('#text', '')
-                        album = t.get('album', {}).get('#text', '')
-
-                        if img:
-                            preview_embed = Theme.get_embed(
-                                title="Bot Avatar Preview (Last Played)",
-                                description=f"Last track: **{song}** by **{artist}**",
-                                color=STATSFM_COLOR
-                            )
-                            preview_embed.set_author(name=format_name(ctx.author), icon_url=img)
-
-                            from src.utils.images import get_circular_pfp_file
-                            pfp_file = await get_circular_pfp_file(img)
-
-                            view = ApplyAvatarView(self.bot, artist, img, original_user=ctx.author, track=song, album=album)
-
-                            if pfp_file:
-                                preview_embed.set_image(url="attachment://pfp_preview.png")
-                                msg = await ctx.send(content=status_msg, file=pfp_file, embed=preview_embed, view=view)
-                            else:
-                                preview_embed.set_image(url=img)
-                                msg = await ctx.send(content=status_msg, embed=preview_embed, view=view)
-
-                            view.original_msg = msg
-                            return
+                    if img:
+                        preview_embed = Theme.get_embed(
+                            title="Bot Avatar Preview (Last Played)", 
+                            description=f"Last track: **{song}** by **{artist}**", 
+                            color=LASTFM_COLOR
+                        )
+                        preview_embed.set_author(name=format_name(ctx.author), icon_url=img)
+                        
+                        from src.utils.images import get_circular_pfp_file
+                        pfp_file = await get_circular_pfp_file(img)
+                        
+                        view = ApplyAvatarView(self.bot, artist, img, original_user=ctx.author, track=song, album=album)
+                        
+                        if pfp_file:
+                            preview_embed.set_image(url="attachment://pfp_preview.png")
+                            msg = await ctx.send(content=status_msg, file=pfp_file, embed=preview_embed, view=view)
+                        else:
+                            preview_embed.set_image(url=img)
+                            msg = await ctx.send(content=status_msg, embed=preview_embed, view=view)
+                            
+                        view.original_msg = msg
+                        return
         except Exception as e:
             pass
-
-        await ctx.send(content=status_msg)
+            
         await ctx.send(content=status_msg)
 
     @commands.command(name="login", aliases=["log", "li"])
     async def login_prefix(self, ctx):
         from src.core.events import get_statsfm_username
         username = await get_statsfm_username(ctx.author.id)
+        spotify_linked = await _is_spotify_linked(ctx.author.id)
+
+        if username and spotify_linked:
+            embed = Theme.get_embed(
+                title="✅ All Linked",
+                description=f"stats.fm linked as **{username}**.\n🎵 Spotify linked — remote control and the Music dashboard are ready.",
+                color=discord.Color.green()
+            )
+            return await ctx.send(embed=embed)
 
         if username:
             embed = Theme.get_embed(
                 title="✅ stats.fm Linked",
                 description=f"You are logged in as **{username}**.\n\n"
-                            "Your stats will now come from stats.fm.\n\n"
-                            "Use `,logout` to switch accounts.",
+                            "🎵 Spotify is **not** linked yet — add it for playback control (`,play`), likes, and the Music dashboard.\n\n"
+                            "If you want to switch stats.fm accounts, use `,logout` first.",
                 color=discord.Color.green()
             )
-            return await ctx.send(embed=embed)
+            msg = await ctx.send(embed=embed)
+            view = discord.ui.View()
+            view.add_item(discord.ui.Button(
+                label="Login with Spotify",
+                url=_spotify_login_url(ctx.author.id, ctx.channel.id, msg.id),
+                emoji="🎵"))
+            return await msg.edit(embed=embed, view=view)
 
         desc = ("**DJ Scratch uses stats.fm to track your listening history.**\n\n"
-                "Enter your stats.fm username to link your account.\n\n"
-                "*(Don't have a stats.fm account? Create one at [stats.fm](https://stats.fm/) and connect your Spotify!)*")
-        embed = Theme.get_embed(title="🔗 Connect Your stats.fm Account", description=desc, color=discord.Color.blue())
-        view = StatsFMView(ctx.author.id)
-        await ctx.send(embed=embed, view=view)
+                "To link your stats.fm account, use the web portal or provide your stats.fm username.\n\n"
+                "*(Don't have a stats.fm account? Create one at [stats.fm](https://stats.fm/join)!)*")
+        if spotify_linked:
+            desc += "\n\n🎵 Spotify already linked."
+        embed = Theme.get_embed(title="🔗 Connect Your Music", description=desc, color=discord.Color.red())
+        msg = await ctx.send(embed=embed)
+
+        view = discord.ui.View()
+        view.add_item(discord.ui.Button(
+            label="Login with Spotify",
+            url=_spotify_login_url(ctx.author.id, ctx.channel.id, msg.id),
+            emoji="🎵"))
+        await msg.edit(view=view)
 
     @commands.command(name="logout", aliases=["lo"])
     async def logout_prefix(self, ctx, *, service: str = None):
@@ -1016,12 +1031,12 @@ class LastFmCog(commands.Cog):
     async def fm_prefix(self, ctx, *, args: str = None):
         target_user, _ = await get_target_user(ctx, args)
         invoked = ctx.invoked_with
-        if invoked in ["fm1", "np1"]: m = "1"
-        elif invoked in ["fm2", "np2"]: m = "2"
-        elif invoked in ["fm3", "np3"]: m = "3"
+        if invoked in ["fm1", "np1"]: m = "compact"
+        elif invoked in ["fm2", "np2"]: m = "full"
+        elif invoked in ["fm3", "np3"]: m = "stats"
         else:
             m = await self.bot.get_user_fm_mode(target_user.id)
-            if not m: m = "1"
+            if not m: m = "full"
         result, is_p = await self.bot.process_fm(ctx, target_user, mode=m)
         if result is None:
             await self._reply_and_delete(ctx, is_p)
@@ -1173,14 +1188,12 @@ class LastFmCog(commands.Cog):
         import asyncio as _aio
         import time as _time
         from src.core.events import get_statsfm_username
-        from src.utils.api import (
-            fetch_now_playing_sfm_first as fetch_now_playing,
-            fetch_top_artists_sfm_first as fetch_top_artists,
-            fetch_top_tracks_sfm_first as fetch_top_tracks,
-            fetch_top_albums_sfm_first as fetch_top_albums,
-            fetch_recent_tracks,
-            fetch_user_profile_sfm_first as fetch_user_profile,
-            fetch_track_info,
+        from src.utils.statsfm import (
+            statsfm_user_currently_streaming,
+            statsfm_user_recent,
+            statsfm_user_profile,
+            statsfm_user_top_artists,
+            statsfm_user_top_tracks,
         )
         from src.utils.image_generator import generate_music_card
         from src.core.database import get_or_create_referral_code, get_user_badges, REFERRAL_BADGES
@@ -1191,48 +1204,50 @@ class LastFmCog(commands.Cog):
         if not username:
             return None, Theme.get_error_embed(description="Link stats.fm first with `/login` — the music card shows your stats!")
 
-        data, prof, top_art, top_trk, top_alb = await _aio.gather(
-            fetch_now_playing(username, 2),
-            fetch_user_profile(username),
-            fetch_top_artists(username, "7day", 1),
-            fetch_top_tracks(username, "7day", 1),
-            fetch_top_albums(username, "7day", 1),
-            return_exceptions=True,
-        )
-        if isinstance(data, Exception):
-            data = None
-        tracks = ((data or {}).get("recenttracks") or {}).get("track") or []
-        if not tracks:
+        # Prefer currently playing, fall back to recent.
+        data = await statsfm_user_currently_streaming(username)
+        t = None
+        is_p = False
+        if data:
+            track_info = data.get('track') or data
+            is_p = True
+        else:
+            recent = await statsfm_user_recent(username, 1)
+            if recent:
+                track_info = recent[0].get('track') or recent[0]
+                is_p = False
+        
+        if not track_info:
             return None, Theme.get_error_embed(description="Could not find recent tracks.")
-        t = tracks[0]
-        artist = (t.get("artist") or {}).get("#text", "")
-        song = t.get("name", "")
-        album = (t.get("album") or {}).get("#text", "")
-        images = t.get("image") or []
-        img = images[-1].get("#text", "") if images else ""
-        is_p = isinstance(t.get("@attr"), dict) and t["@attr"].get("nowplaying") == "true"
+        
+        track_info = track_info if isinstance(track_info, dict) else {}
+        artists = track_info.get('artists', [])
+        artist = artists[0].get('name') if artists else track_info.get('artistName', '')
+        song = track_info.get('name', '')
+        album = track_info.get('album', '')
+        img = track_info.get('image', '')
 
-        # Track plays need the real names, so this one runs after parsing.
+        # Track plays from top tracks.
         track_plays = 0
-        if artist and song:
-            try:
-                ti = await fetch_track_info(username, artist, song)
-                track_plays = int((((ti or {}).get("track") or {}).get("userplaycount")) or 0)
-            except Exception:
-                track_plays = 0
+        top_trk = await statsfm_user_top_tracks(username, 10)
+        if top_trk:
+            for tt in top_trk:
+                if tt.get('name', '').lower() == song.lower() and tt.get('artist', '').lower() == artist.lower():
+                    track_plays = int(tt.get('playcount', 0))
+                    break
 
-        def _first(d, *keys):
+        prof = await statsfm_user_profile(username)
+
+        def _first(items, key="name"):
             try:
-                node = d or {}
-                for k in keys:
-                    node = (node or {}).get(k) or {}
-                items = node.get("artist") or node.get("track") or node.get("album") or []
-                return items[0] if items else {}
+                if not items:
+                    return {}
+                return items[0] if isinstance(items, list) else {}
             except Exception:
                 return {}
 
         try:
-            total_plays = int((((prof or {}) if not isinstance(prof, Exception) else {}).get("user") or {}).get("playcount") or 0)
+            total_plays = int((prof or {}).get("playcount") or 0) if prof and not isinstance(prof, Exception) else 0
         except Exception:
             total_plays = 0
 
@@ -1242,37 +1257,35 @@ class LastFmCog(commands.Cog):
             except Exception:
                 return 0
 
-        ta = _first(top_art if not isinstance(top_art, Exception) else None, "topartists")
-        tt = _first(top_trk if not isinstance(top_trk, Exception) else None, "toptracks")
-        tb = _first(top_alb if not isinstance(top_alb, Exception) else None, "topalbums")
-        top_artist, top_artist_plays = ta.get("name", ""), _plays(ta)
-        top_track, top_track_plays = tt.get("name", ""), _plays(tt)
-        top_album, top_album_plays = tb.get("name", ""), _plays(tb)
+        top_art = await statsfm_user_top_artists(username, 1)
+        top_trk_list = await statsfm_user_top_tracks(username, 1)
+        top_artist, top_artist_plays = "", 0
+        top_track, top_track_plays = "", 0
+        top_album, top_album_plays = "", 0
+        if top_art and not isinstance(top_art, Exception):
+            ta = _first(top_art)
+            top_artist = ta.get("name", "")
+            top_artist_plays = _plays(ta)
+        if top_trk_list and not isinstance(top_trk_list, Exception):
+            tt = _first(top_trk_list)
+            top_track = tt.get("name", "")
+            top_track_plays = _plays(tt)
 
-        # LAST 24H with no cap: page through recents until older than the
-        # cutoff (up to 5 pages x 200) instead of counting a single page.
+        # Last 24h plays from recent streams.
         plays_24h = 0
         try:
             cutoff = _time.time() - 86400
-            for _page in range(1, 6):
-                _rd = await fetch_recent_tracks(username, 200, _page)
-                _rt = (((_rd or {}).get("recenttracks") or {}).get("track")) or []
-                if not _rt:
-                    break
-                _page_oldest = None
-                for r in _rt:
-                    if isinstance(r.get("@attr"), dict) and r["@attr"].get("nowplaying") == "true":
-                        continue
+            recent = await statsfm_user_recent(username, 200)
+            if recent:
+                for r in recent:
+                    track_info = r.get('track') or r
+                    played_at = r.get('playedAt') or 0
                     try:
-                        uts = int((r.get("date") or {}).get("uts") or 0)
+                        uts = int(played_at) / 1000 if played_at else 0
                     except Exception:
                         continue
-                    if _page_oldest is None or uts < _page_oldest:
-                        _page_oldest = uts
                     if uts >= cutoff:
                         plays_24h += 1
-                if _page_oldest is not None and _page_oldest < cutoff:
-                    break
         except Exception:
             pass
 
@@ -1343,28 +1356,27 @@ class LastFmCog(commands.Cog):
         import asyncio as _aio
         from datetime import datetime as _dt, timedelta as _td
         from src.core.events import get_statsfm_username
-        from src.utils.api import (
-            fetch_top_artists, fetch_top_tracks, fetch_top_albums,
-            fetch_recent_tracks,
+        from src.utils.statsfm import (
+            statsfm_user_top_artists, statsfm_user_top_tracks,
+            statsfm_user_recent,
         )
         from src.utils.image_generator import generate_recap_image
         from src.core.database import get_or_create_referral_code, format_name
         import urllib.parse
 
         days = 30 if period == "month" else 7
-        # stats.fm and PERIOD_TO_DAYS both want named periods — "30day" is
-        # invalid and silently falls back to lifetime stats on both sources.
         api_p = "1month" if period == "month" else "7day"
         username = await get_statsfm_username(user.id)
         if not username:
             return (None, None), Theme.get_error_embed(
                 description="Link stats.fm first with `/login` — the recap shows your stats!")
 
+        from src.utils.statsfm import statsfm_user_top_artists, statsfm_user_top_tracks
         top_art, top_trk, top_alb, overall = await _aio.gather(
-            fetch_top_artists(username, api_p, 5),
-            fetch_top_tracks(username, api_p, 5),
-            fetch_top_albums(username, api_p, 3),
-            fetch_top_artists(username, "overall", 50),
+            statsfm_user_top_artists(username, 5),
+            statsfm_user_top_tracks(username, 5),
+            statsfm_user_top_artists(username, 50),
+            statsfm_user_top_artists(username, 50),
             return_exceptions=True,
         )
 
@@ -1417,42 +1429,23 @@ class LastFmCog(commands.Cog):
         discoveries = [n for n, _p in top_artists
                        if n and n.strip().lower() not in known][:5]
 
-        # Total plays in the window: exact via @attr.total (no paging cap).
+        # Total plays in the window: count from recent streams (stats.fm).
         total, capped = 0, False
         try:
             cutoff = _dt.now().timestamp() - days * 86400
-            _cd = await fetch_recent_tracks(username, 1, 1, from_uts=int(cutoff))
-            _total = (((_cd or {}).get("recenttracks") or {}).get("@attr") or {}).get("total")
-            if _total is not None:
-                total = int(_total)
-            else:
-                raise ValueError("no total attr")
+            recent = await statsfm_user_recent(username, 200)
+            if recent:
+                for r in recent:
+                    track_info = r.get('track') or r
+                    played_at = r.get('playedAt') or 0
+                    try:
+                        uts = int(played_at) / 1000 if played_at else 0
+                    except Exception:
+                        continue
+                    if uts >= cutoff:
+                        total += 1
         except Exception:
-            try:
-                cutoff = _dt.now().timestamp() - days * 86400
-                for _page in range(1, 6):
-                    _rd = await fetch_recent_tracks(username, 200, _page)
-                    _rt = (((_rd or {}).get("recenttracks") or {}).get("track")) or []
-                    if not _rt:
-                        break
-                    _oldest = None
-                    for r in _rt:
-                        if isinstance(r.get("@attr"), dict) and r["@attr"].get("nowplaying") == "true":
-                            continue
-                        try:
-                            uts = int((r.get("date") or {}).get("uts") or 0)
-                        except Exception:
-                            continue
-                        if _oldest is None or uts < _oldest:
-                            _oldest = uts
-                        if uts >= cutoff:
-                            total += 1
-                    if _page == 5:
-                        capped = True
-                    if _oldest is not None and _oldest < cutoff:
-                        break
-            except Exception:
-                pass
+            pass
 
         now = _dt.now()
         start = now - _td(days=days)

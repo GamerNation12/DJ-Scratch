@@ -251,7 +251,7 @@ class AdminIPC(commands.Cog):
                     await log_to_channel("website-log", embed)
 
                 # Referral rewards: friends who clicked a ?ref= link and have
-                # since linked stats.fm earn badges for BOTH sides (self-healing
+                # since linked Last.fm earn badges for BOTH sides (self-healing
                 # sweep — unlinked friends are retried on later polls).
                 try:
                     from src.core.database import process_pending_referrals, REFERRAL_BADGES
