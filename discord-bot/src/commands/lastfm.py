@@ -235,7 +235,7 @@ class LastFmCog(commands.Cog):
                 if track_info:
                     track_info = track_info if isinstance(track_info, dict) else {}
                     artists = track_info.get('artists', [])
-                    artist = artists[0].get('name') if artists else track_info.get('artistName', '')
+                    artist = artists[0].get('name') if artists else track_info.get('artistName') or track_info.get('artist', '')
                     song = track_info.get('name') or ''
                     album = track_info.get('album') or ''
                     img = track_info.get('image') or ''
@@ -245,7 +245,7 @@ class LastFmCog(commands.Cog):
                         if not is_p and len(recent) > 1:
                             track_info = recent[1].get('track') or recent[1]
                             artists = track_info.get('artists', [])
-                            artist = artists[0].get('name') if artists else track_info.get('artistName', '')
+                            artist = artists[0].get('name') if artists else track_info.get('artistName') or track_info.get('artist', '')
                             song = track_info.get('name') or ''
                             album = track_info.get('album') or ''
                             img = track_info.get('image') or ''
@@ -839,7 +839,7 @@ class LastFmCog(commands.Cog):
                 if track_info:
                     track_info = track_info if isinstance(track_info, dict) else {}
                     artists = track_info.get('artists', [])
-                    artist = artists[0].get('name') if artists else track_info.get('artistName', '')
+                    artist = artists[0].get('name') if artists else track_info.get('artistName') or track_info.get('artist', '')
                     song = track_info.get('name') or ''
                     album = track_info.get('album') or ''
                     img = track_info.get('image') or ''
@@ -902,7 +902,7 @@ class LastFmCog(commands.Cog):
                     
                     track_info = track_info if isinstance(track_info, dict) else {}
                     artists = track_info.get('artists', [])
-                    artist = artists[0].get('name') if artists else track_info.get('artistName', '')
+                    artist = artists[0].get('name') if artists else track_info.get('artistName') or track_info.get('artist', '')
                     song = track_info.get('name') or ''
                     album = track_info.get('album') or ''
                     img = track_info.get('image') or ''
@@ -1222,7 +1222,7 @@ class LastFmCog(commands.Cog):
         
         track_info = track_info if isinstance(track_info, dict) else {}
         artists = track_info.get('artists', [])
-        artist = artists[0].get('name') if artists else track_info.get('artistName', '')
+        artist = artists[0].get('name') if artists else track_info.get('artistName') or track_info.get('artist', '')
         song = track_info.get('name', '')
         album = track_info.get('album', '')
         img = track_info.get('image', '')

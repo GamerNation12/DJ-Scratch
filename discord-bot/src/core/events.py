@@ -3511,7 +3511,7 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
         # Normalize stats.fm response shape
         track_info = t.get('track') or t
         artist_raw = track_info.get('artists', [])
-        artist = artist_raw[0].get('name') if artist_raw else track_info.get('artistName', '')
+        artist = artist_raw[0].get('name') if artist_raw else track_info.get('artistName') or track_info.get('artist', '')
         song = track_info.get('name') or ''
         album = track_info.get('album') or ''
         img = track_info.get('image') or ''
