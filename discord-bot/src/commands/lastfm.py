@@ -259,22 +259,22 @@ class LastFmCog(commands.Cog):
                             description=desc, 
                             color=LASTFM_COLOR
                         )
-                            preview_embed.set_author(name=format_name(interaction.user), icon_url=img)
+                        preview_embed.set_author(name=format_name(interaction.user), icon_url=img)
+                        
+                        from src.utils.images import get_circular_pfp_file
+                        pfp_file = await get_circular_pfp_file(img)
+                        
+                        view = ApplyAvatarView(self.bot, artist, img, original_user=interaction.user, track=song, album=album)
+                        
+                        if pfp_file:
+                            preview_embed.set_image(url="attachment://pfp_preview.png")
+                            msg = await interaction.followup.send(content=status_msg, file=pfp_file, embed=preview_embed, view=view, ephemeral=True, wait=True)
+                        else:
+                            preview_embed.set_image(url=img)
+                            msg = await interaction.followup.send(content=status_msg, embed=preview_embed, view=view, ephemeral=True, wait=True)
                             
-                            from src.utils.images import get_circular_pfp_file
-                            pfp_file = await get_circular_pfp_file(img)
-                            
-                            view = ApplyAvatarView(self.bot, artist, img, original_user=interaction.user, track=song, album=album)
-                            
-                            if pfp_file:
-                                preview_embed.set_image(url="attachment://pfp_preview.png")
-                                msg = await interaction.followup.send(content=status_msg, file=pfp_file, embed=preview_embed, view=view, ephemeral=True, wait=True)
-                            else:
-                                preview_embed.set_image(url=img)
-                                msg = await interaction.followup.send(content=status_msg, embed=preview_embed, view=view, ephemeral=True, wait=True)
-                                
-                            view.original_msg = msg
-                            return
+                        view.original_msg = msg
+                        return
         except Exception as e:
             pass
             
