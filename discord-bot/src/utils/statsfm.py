@@ -1,4 +1,3 @@
-import asyncio
 import aiohttp
 import logging
 import os
@@ -100,7 +99,7 @@ async def statsfm_user_top_tracks(username: str, limit: int = 10) -> Optional[Li
     data = await statsfm_get(f"users/{username}/top/tracks", {"limit": limit})
     print(f"[DEBUG statsfm_user_top_tracks] data={type(data).__name__} keys={list(data.keys()) if isinstance(data, dict) else 'n/a'}")
     if not data:
-        print(f"[DEBUG statsfm_user_top_tracks] no data")
+        print("[DEBUG statsfm_user_top_tracks] no data")
         return None
     # stats.fm wraps results in {items: [...]}
     items = data.get("items") if isinstance(data, dict) else None
