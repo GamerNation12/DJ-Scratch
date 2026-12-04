@@ -42,24 +42,24 @@ class SyncCog(commands.Cog):
             # 1) Oldest incomplete backfill first.
             async with pool.acquire() as conn:
                 row = await conn.fetchrow(
-                    "SELECT user_id, lastfm_username FROM fm_sync_state "
+                    "SELECT user_id, statsfm_username FROM fm_sync_state "
                     "WHERE COALESCE(backfill_done, FALSE) = FALSE "
                     "ORDER BY updated_at ASC NULLS FIRST LIMIT 1")
-            if row and row["lastfm_username"]:
-                await fm_sync.sync_user_backfill(str(row["user_id"]), row["lastfm_username"])
-                await fm_sync.sync_user_incremental(str(row["user_id"]), row["lastfm_username"])
+            if row and row["statsfm_username"]:
+                await fm_sync.sync_user_backfill(str(row["user_id"]), row["statsfm_username"])
+                await fm_sync.sync_user_incremental(str(row["user_id"]), row["statsfm_username"])
                 return
             # 2) Otherwise incremental for recently active linked users.
             async with pool.acquire() as conn:
                 rows = await conn.fetch(
-                    """SELECT u.user_id, u.lastfm_username FROM user_settings u
+                    """SELECT u.user_id, u.statsfm_username FROM user_settings u
                        LEFT JOIN fm_sync_state s ON s.user_id = u.user_id
-                       WHERE u.lastfm_username IS NOT NULL AND u.lastfm_username != ''
+                       WHERE u.statsfm_username IS NOT NULL AND u.statsfm_username != ''
                        AND (u.last_active IS NULL OR u.last_active > CURRENT_TIMESTAMP - INTERVAL '1 day')
                        ORDER BY s.updated_at ASC NULLS FIRST LIMIT 3""")
             for r in rows:
                 try:
-                    await fm_sync.sync_user_incremental(str(r["user_id"]), r["lastfm_username"])
+                    await fm_sync.sync_user_incremental(str(r["user_id"]), r["statsfm_username"])
                 except Exception:
                     continue
         except Exception:
@@ -83,7 +83,7 @@ class SyncCog(commands.Cog):
 
     @commands.command(name="syncnow", aliases=["fmbackfill", "fsyncnow"])
     async def syncnow_prefix(self, ctx, target: discord.Member = None):
-        """Sync your Last.fm history (exact playcounts). Owner can sync others."""
+        """Sync your stats.fm history (exact playcounts). Owner can sync others."""
         me = str(ctx.author.id)
         uid, lname = me, None
         if target is not None:
@@ -95,13 +95,13 @@ class SyncCog(commands.Cog):
             if pool:
                 async with pool.acquire() as conn:
                     r = await conn.fetchrow(
-                        "SELECT lastfm_username FROM user_settings WHERE user_id = $1", uid)
-                    lname = (r["lastfm_username"] if r else None) or None
+                        "SELECT statsfm_username FROM user_settings WHERE user_id = $1", uid)
+                    lname = (r["statsfm_username"] if r else None) or None
             if not lname:
                 if target is None:
-                    return await ctx.send("Link Last.fm first with `/login`.")
-                return await ctx.send("That user has no linked Last.fm account.")
-            msg = await ctx.send("⏳ Syncing Last.fm history (backfill runs in the background)…")
+                    return await ctx.send("Link stats.fm first with `/login`.")
+                return await ctx.send("That user has no linked stats.fm account.")
+            msg = await ctx.send("⏳ Syncing stats.fm history (backfill runs in the background)…")
             back = await fm_sync.sync_user_backfill(uid, lname)
             inc = await fm_sync.sync_user_incremental(uid, lname)
             st = await fm_sync.sync_status(uid)

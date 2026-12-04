@@ -2,7 +2,7 @@ import discord
 from discord.ext import commands
 from discord import app_commands
 from src.core.database import set_user_fm_mode, set_user_show_features, set_user_data_source, get_user_fm_mode, get_user_show_features, get_user_data_source, get_user_timezone, set_user_timezone, get_user_show_track_playcount, set_user_show_track_playcount, get_user_update_notifs, set_user_update_notifs
-from src.core.config import LASTFM_COLOR
+from src.core.config import STATSFM_COLOR
 
 from src.core.database import format_name, get_user_embed_color, set_user_embed_color
 import re
@@ -21,7 +21,7 @@ async def get_settings_embed(user_id, user):
     embed = discord.Embed(
         title="⚙️ Personal Preferences",
         description="Customize how DJ Scratch interacts with you.\n*Changes here apply globally across all servers.*",
-        color=LASTFM_COLOR
+        color=STATSFM_COLOR
     )
     embed.set_author(name=f"{format_name(user)}", icon_url=user.display_avatar.url)
     
@@ -37,7 +37,7 @@ async def get_settings_embed(user_id, user):
     )
     
     # 2. Data & Tracking
-    ds_desc = "📦 **Imported Only**" if d_source == "imported_only" else ("🎧 **Last.fm Only**" if d_source == "lastfm_only" else "🔄 **Last.fm + Imported**")
+    ds_desc = "📦 **Imported Only**" if d_source == "imported_only" else ("🎧 **stats.fm Only**" if d_source == "statsfm_only" else "🔄 **stats.fm + Imported**")
     feat_desc = "🟢 **Enabled**" if feats else "🔴 **Disabled**"
     
     embed.add_field(
@@ -77,9 +77,9 @@ class ModeDropdown(discord.ui.Select):
 class DataSourceDropdown(discord.ui.Select):
     def __init__(self):
         options = [
-            discord.SelectOption(label="Combined (Last.fm + Imported)", description="Use all available data", emoji="🔄", value="combined"),
+            discord.SelectOption(label="Combined (stats.fm + Imported)", description="Use all available data", emoji="🔄", value="combined"),
             discord.SelectOption(label="Imported Only", description="Strictly use Spotify imported data", emoji="📦", value="imported_only"),
-            discord.SelectOption(label="Last.fm Only", description="Strictly use Last.fm scrobbles", emoji="🎧", value="lastfm_only"),
+            discord.SelectOption(label="stats.fm Only", description="Strictly use stats.fm scrobbles", emoji="🎧", value="statsfm_only"),
         ]
         super().__init__(placeholder="⚙️ Select Data Source...", min_values=1, max_values=1, options=options, custom_id="ds_dropdown")
 
@@ -125,7 +125,7 @@ class ColorModal(discord.ui.Modal, title="Set Custom Embed Color"):
         
         if hex_code.lower() == 'reset':
             await set_user_embed_color(interaction.user.id, None)
-            embed = discord.Embed(title="Color Reset", description="Your embed color has been reset to default.", color=LASTFM_COLOR)
+            embed = discord.Embed(title="Color Reset", description="Your embed color has been reset to default.", color=STATSFM_COLOR)
             return await interaction.response.send_message(embed=embed, ephemeral=True)
             
         import re
@@ -250,13 +250,13 @@ class ServerSettingsCog(commands.Cog):
                 invalidate_prefix_cache(interaction.guild.id)
             except Exception:
                 pass
-            embed = discord.Embed(title="Server Settings Updated", description=f"The command prefix for **{interaction.guild.name}** has been set to `{prefix}`", color=LASTFM_COLOR)
+            embed = discord.Embed(title="Server Settings Updated", description=f"The command prefix for **{interaction.guild.name}** has been set to `{prefix}`", color=STATSFM_COLOR)
             await interaction.followup.send(embed=embed)
         else:
             async with self.bot.db_pool.acquire() as conn:
                 row = await conn.fetchrow("SELECT prefix FROM server_settings WHERE guild_id=$1", str(interaction.guild.id))
             curr_prefix = row['prefix'] if row and row['prefix'] else ','
-            embed = discord.Embed(title=f"Server Settings: {interaction.guild.name}", description=f"**Current Prefix:** `{curr_prefix}`\n\nUse `/server prefix:<new_prefix>` to change it.", color=LASTFM_COLOR)
+            embed = discord.Embed(title=f"Server Settings: {interaction.guild.name}", description=f"**Current Prefix:** `{curr_prefix}`\n\nUse `/server prefix:<new_prefix>` to change it.", color=STATSFM_COLOR)
             await interaction.followup.send(embed=embed)
 
     @commands.command(name="server", aliases=["serverconfig", "serversettings", "prefix"])
@@ -273,13 +273,13 @@ class ServerSettingsCog(commands.Cog):
                 invalidate_prefix_cache(ctx.guild.id)
             except Exception:
                 pass
-            embed = discord.Embed(title="Server Settings Updated", description=f"The command prefix for **{ctx.guild.name}** has been set to `{prefix}`", color=LASTFM_COLOR)
+            embed = discord.Embed(title="Server Settings Updated", description=f"The command prefix for **{ctx.guild.name}** has been set to `{prefix}`", color=STATSFM_COLOR)
             await ctx.send(embed=embed)
         else:
             async with self.bot.db_pool.acquire() as conn:
                 row = await conn.fetchrow("SELECT prefix FROM server_settings WHERE guild_id=$1", str(ctx.guild.id))
             curr_prefix = row['prefix'] if row and row['prefix'] else ','
-            embed = discord.Embed(title=f"Server Settings: {ctx.guild.name}", description=f"**Current Prefix:** `{curr_prefix}`\n\nUse `.server <new_prefix>` to change it.", color=LASTFM_COLOR)
+            embed = discord.Embed(title=f"Server Settings: {ctx.guild.name}", description=f"**Current Prefix:** `{curr_prefix}`\n\nUse `.server <new_prefix>` to change it.", color=STATSFM_COLOR)
             await ctx.send(embed=embed)
 
 async def setup(bot):

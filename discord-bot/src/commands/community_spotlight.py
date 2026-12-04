@@ -6,7 +6,7 @@ SUPPORT_GUILD_ID = 1527127381897383946
 
 
 async def _fm_json(session, method, username, extra=None, timeout_s=8):
-    """One bounded Last.fm call. None on any failure."""
+    """One bounded stats.fm call. None on any failure."""
     import asyncio as _aio
     import urllib.parse
     from src.core.config import LASTFM_API_KEY
@@ -70,7 +70,7 @@ class CommunitySpotlightCog(commands.Cog):
             pass
 
     async def _lastfm_pools(self, linked):
-        """Bounded Last.fm candidate pools: tracks/albums/users. Capped members, semaphore, timeouts."""
+        """Bounded stats.fm candidate pools: tracks/albums/users. Capped members, semaphore, timeouts."""
         import asyncio as _aio
         tracks: list = []
         albums: list = []
@@ -129,7 +129,7 @@ class CommunitySpotlightCog(commands.Cog):
 
     @staticmethod
     def _coin_pick(db_pick, fm_pool):
-        """50/50 between local-DB pick and Last.fm pick (when available)."""
+        """50/50 between local-DB pick and stats.fm pick (when available)."""
         import random as _random
         if fm_pool and _random.random() < 0.5:
             return _random.choice(fm_pool), True
@@ -166,8 +166,8 @@ class CommunitySpotlightCog(commands.Cog):
         names = {str(uid): (lname or "a former member") for uid, lname in global_names.items()}
         for uid, lname in (linked or {}).items():
             names.setdefault(str(uid), lname or "a former member")
-        # Last.fm pools (bounded): each board flips 50/50 between local-DB
-        # and Last.fm data so both sources visibly feed the picks.
+        # stats.fm pools (bounded): each board flips 50/50 between local-DB
+        # and stats.fm data so both sources visibly feed the picks.
         fm = await self._lastfm_pools({uid: lname for uid, lname in global_names.items()})
 
         jobs = []

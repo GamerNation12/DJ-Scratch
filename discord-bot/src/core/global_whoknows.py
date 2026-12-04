@@ -2,7 +2,7 @@ import asyncio
 from datetime import datetime
 from src.core.theme import Theme
 from src.core.database import get_global_whoknows, get_global_whoknows_track, get_global_whoknows_album, format_name, get_user_embed_color, get_user_private_mode
-from src.core.events import get_lastfm_username, fetch_now_playing, get_color, get_combined_playcount
+from src.core.events import get_statsfm_username, fetch_now_playing, get_color, get_combined_playcount
 
 async def enhance_global_leaderboard(bot, lb, command_author, artist_name, track_name=None, album_name=None):
     # Ensure command author is in the list

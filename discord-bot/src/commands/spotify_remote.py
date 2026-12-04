@@ -660,9 +660,9 @@ class SpotifyRemote(commands.Cog):
             await ctx.send(embed=payload)
 
     async def _current_ids(self, user_id):
-        """(artist, song, album, current) for what's playing now, via Spotify or Last.fm.
+        """(artist, song, album, current) for what's playing now, via Spotify or stats.fm.
 
-        No Spotify link required — like fmbot, this works off Last.fm alone.
+        No Spotify link required — like fmbot, this works off stats.fm alone.
         """
         session = self.bot.session
         uid = str(user_id)
@@ -674,9 +674,9 @@ class SpotifyRemote(commands.Cog):
         except Exception:
             pass
         try:
-            from src.core.events import get_lastfm_username
+            from src.core.events import get_statsfm_username
             from src.utils.api import fetch_now_playing
-            username = await get_lastfm_username(user_id)
+            username = await get_statsfm_username(user_id)
             if username:
                 data = await fetch_now_playing(username, 1)
                 tracks = (data or {}).get("recenttracks", {}).get("track") or []
@@ -732,7 +732,7 @@ class SpotifyRemote(commands.Cog):
                 if current and current.get("spotify_url"):
                     return self._link_embed("track", current)
                 if not song:
-                    return discord.Embed(color=0xFF0000, description="❌ Nothing is playing — give me a track to look up. (Link Last.fm with `,login` for automatic detection.)")
+                    return discord.Embed(color=0xFF0000, description="❌ Nothing is playing — give me a track to look up. (Link stats.fm with `,login` for automatic detection.)")
                 # Resolve via search, but only accept a result that is actually
                 # the same song by the same artist — blind top hits embed
                 # never-played tracks as if they were yours. Tries stripped

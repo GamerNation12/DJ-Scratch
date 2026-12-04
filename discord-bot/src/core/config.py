@@ -34,6 +34,7 @@ if not LASTFM_API_KEY or not LASTFM_API_SECRET:
         "LASTFM_API_KEY / LASTFM_API_SECRET are not set. "
         "Add them to your .env (see .env.example) or server environment."
     )
+STATSFM_AUTH_ACCESS_TOKEN = os.getenv("STATSFM_AUTH_ACCESS_TOKEN", "").strip().strip('"').strip("'")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 
 # Servers where dot-prefixed messages (e.g. .fmbot's `.fm`) from non-bots get
@@ -59,6 +60,7 @@ CURRENT_UPDATE_MESSAGE = """🎉 **DJ Scratch Update `v1.4.0`** 🎉
 from src.core.theme import Theme
 
 LASTFM_COLOR = Theme.PRIMARY
+STATSFM_COLOR = Theme.PRIMARY
 
 PERIOD_MAP = {
     '7d': '7day',
