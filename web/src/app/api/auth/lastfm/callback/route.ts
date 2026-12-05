@@ -76,7 +76,7 @@ export async function GET(req: Request) {
     // Generate api_sig
     // Last.fm requires alphabetical sorting of parameters
     // Params: api_key, method, token
-    const sigString = `api_key${apiKey}formatjsonmethodauth.getSessiontoken${token}${sharedSecret}`;
+    const sigString = `api_key${apiKey}methodauth.getSessiontoken${token}${sharedSecret}`;
     const apiSig = crypto.createHash("md5").update(sigString, "utf8").digest("hex");
     console.error("DEBUG Last.fm api_sig call:", { apiKey: apiKey?.slice(0, 8), sharedSecret: !!sharedSecret, apiSig });
 
