@@ -112,7 +112,14 @@ function LoginCallbackInner() {
                   <span className="block mt-4 text-sm text-gray-500">You may now safely close this tab and return to Discord.</span>
                 </>
               ) : (
-                message
+                <>
+                  {message}
+                  <br /><br />
+                  <div className="bg-gray-800/50 p-3 rounded-lg border border-gray-700 mt-2">
+                    <p className="text-sm text-gray-300 mb-1">Last.fm authentication error occurred.</p>
+                    <p className="text-xs text-gray-500">If this persists, report in the DJ Scratch support server or DM GamerNation12 on Discord.</p>
+                  </div>
+                </>
               )}
             </p>
           </div>
