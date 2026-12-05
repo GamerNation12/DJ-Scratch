@@ -3686,11 +3686,10 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
                     content += "\n*(⚠️ Scrobbles frozen? Run `,outofsync`)*"
 
             desc_lines = [f"**[{song}]({track_url})**", f"by **{artist}**", f"*{album}*"]
-            if show_playcount and track_plays != -1:
-                if track_plays == 0 and live:
-                    desc_lines.append("\n🎧 **First time listening!**")
-                else:
-                    desc_lines.append(f"\n🔢 **{track_plays}** plays")
+            if show_playcount and track_plays > 0:
+                desc_lines.append(f"**{track_plays} plays**")
+            elif show_playcount and track_plays == 0 and live:
+                desc_lines.append("\n🎧 **First time listening!**")
             
             desc = chr(10).join(desc_lines)
             embed = Theme.get_embed(description=desc, color=color)
@@ -3698,6 +3697,8 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
             if img: embed.set_thumbnail(url=img)
             
             footer_text = "Scrobbles frozen? Run ,outofsync"
+            if show_playcount and track_plays > 0:
+                footer_text = f"**{track_plays} plays** • " + footer_text
             if cd > 0:
                 m, s = divmod(int(cd), 60)
                 footer_text += f" • Avatar CD: {m}m {s}s"
@@ -3746,7 +3747,9 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
         if mode == "stats":
             desc_lines = [f"**[{song}]({track_url})**", f"**{artist}** • *{album}*"]
 
-            if show_playcount and track_plays == 0 and live:
+            if show_playcount and track_plays > 0:
+                desc_lines.append(f"**{track_plays} plays**")
+            elif show_playcount and track_plays == 0 and live:
                 desc_lines.append("\n🎧 **First time listening!**")
 
             embed = Theme.get_embed(description=chr(10).join(desc_lines), color=color)
@@ -3758,7 +3761,7 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
             footer_lines = []
             stats_line = []
             if show_playcount and track_plays > 0:
-                stats_line.append(f"{track_plays} streams")
+                stats_line.append(f"**{track_plays} streams**")
             if stats_line:
                 footer_lines.append(" • ".join(stats_line))
             if not live and not is_cached:
@@ -3771,7 +3774,9 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
             return result, is_p
 
         desc_lines = [f"**[{song}]({track_url})**", f"by **{artist}**", f"*{album}*"]
-        if show_playcount and track_plays == 0 and live:
+        if show_playcount and track_plays > 0:
+            desc_lines.append(f"**{track_plays} plays**")
+        elif show_playcount and track_plays == 0 and live:
             desc_lines.append("\n🎧 **First time listening!**")
                 
         desc = chr(10).join(desc_lines)
@@ -3785,7 +3790,7 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
         if release_date:
             footer_parts_full.append(f"📅 {release_date}")
         if show_playcount and track_plays > 0:
-            footer_parts_full.append(f"🔢 {track_plays} plays")
+            footer_parts_full.append(f"**{track_plays} plays**")
         footer_text = " • ".join(footer_parts_full)
         if cd > 0:
             mins, secs = divmod(cd, 60)
