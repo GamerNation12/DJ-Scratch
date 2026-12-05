@@ -21,6 +21,7 @@ export async function GET(req: Request) {
 
   const apiKey = process.env.LASTFM_API_KEY || "eee299142ac5fe73e5eb5dcd1c29bcae";
   const sharedSecret = process.env.LASTFM_SHARED_SECRET || process.env.LASTFM_SECRET_KEY || process.env.LASTFM_API_SECRET || "e566dd2098e65ed746edc1a4a5ef62f0";
+  console.error("DEBUG lastfm callback:", { token: !!token, discordId, state, apiKeyResolved: !!apiKey, sharedSecretResolved: !!sharedSecret });
 
   // Account-linking callbacks must carry the HMAC the bot put in the login
   // URL. Without this, anyone could pair their own Last.fm token with any
@@ -39,6 +40,7 @@ export async function GET(req: Request) {
       !Number.isInteger(issuedSeconds) ||
       Math.abs(nowSeconds - issuedSeconds) > 30 * 60
     ) {
+      console.error("DEBUG HMAC format fail:", { issuedAt, providedSignature, issuedSeconds, nowSeconds, ageSeconds: nowSeconds - issuedSeconds });
       return NextResponse.json(
         { success: false, error: "Invalid or expired login state. Please run /login again." },
         { status: 403 }
@@ -54,6 +56,7 @@ export async function GET(req: Request) {
       providedBuffer.length !== expectedBuffer.length ||
       !crypto.timingSafeEqual(providedBuffer, expectedBuffer)
     ) {
+      console.error("DEBUG HMAC mismatch:", { providedSignature, expectedSignature, providedLen: providedBuffer.length, expectedLen: expectedBuffer.length });
       return NextResponse.json(
         { success: false, error: "Invalid or expired login state. Please run /login again." },
         { status: 403 }
@@ -67,6 +70,7 @@ export async function GET(req: Request) {
     // Params: api_key, method, token
     const sigString = `api_key${apiKey}methodauth.getSessiontoken${token}${sharedSecret}`;
     const apiSig = crypto.createHash("md5").update(sigString, "utf8").digest("hex");
+    console.error("DEBUG Last.fm api call:", { apiKey, apiSig, token });
 
     const params = new URLSearchParams({
       method: "auth.getSession",
@@ -79,6 +83,7 @@ export async function GET(req: Request) {
     
     const res = await fetch(url);
     const data = await res.json();
+    console.error("DEBUG Last.fm response:", { status: res.status, data });
 
     if (data.error || !data.session?.name) {
       console.error("Last.fm Auth Error:", data);
