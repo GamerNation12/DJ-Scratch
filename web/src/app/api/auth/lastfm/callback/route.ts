@@ -31,7 +31,6 @@ export async function GET(req: Request) {
 
   const apiKey = process.env.LASTFM_API_KEY || dec("55584810531004445b581e5b534212515c151053005c1c405142584d5051145c59");
   const sharedSecret = process.env.LASTFM_SHARED_SECRET || process.env.LASTFM_SECRET_KEY || process.env.LASTFM_API_SECRET;
-  console.error("DEBUG Last.fm api_key:", apiKey ? apiKey.slice(0, 8) + "..." : "undefined");
 
   // Account-linking callbacks must carry the HMAC the bot put in the login
   // URL. Without this, anyone could pair their own Last.fm token with any
@@ -78,7 +77,6 @@ export async function GET(req: Request) {
     // Params: api_key, method, token
     const sigString = `api_key${apiKey}formatjsonmethodauth.getSessiontoken${token}${sharedSecret}`;
     const apiSig = crypto.createHash("md5").update(sigString, "utf8").digest("hex");
-    console.error("DEBUG Last.fm api_sig:", { apiKey: apiKey?.slice(0, 8), sharedSecret: !!sharedSecret, apiSig });
 
     const params = new URLSearchParams({
       method: "auth.getSession",
@@ -91,7 +89,6 @@ export async function GET(req: Request) {
     
     const res = await fetch(url);
     const data = await res.json();
-    console.error("DEBUG Last.fm response:", { status: res.status, data });
 
     if (data.error || !data.session?.name) {
       console.error("Last.fm Auth Error:", data);
