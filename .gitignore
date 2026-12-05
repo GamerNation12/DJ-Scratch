@@ -2,6 +2,7 @@
 .env
 lastfm_users.json
 avatar_cooldown.txt
+discord-bot/firebase-service-account.json
 
 # --- PYTHON JUNK ---
 __pycache__/

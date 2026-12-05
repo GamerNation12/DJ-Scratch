@@ -235,7 +235,7 @@ class LastFmCog(commands.Cog):
                 if track_info:
                     track_info = track_info if isinstance(track_info, dict) else {}
                     artists = track_info.get('artists', [])
-                    artist = artists[0].get('name') if artists else track_info.get('artistName') or track_info.get('artist', '')
+                    artist = artists[0].get('name') if artists else track_info.get('artistName', '')
                     song = track_info.get('name') or ''
                     album = track_info.get('album') or ''
                     img = track_info.get('image') or ''
@@ -245,7 +245,7 @@ class LastFmCog(commands.Cog):
                         if not is_p and len(recent) > 1:
                             track_info = recent[1].get('track') or recent[1]
                             artists = track_info.get('artists', [])
-                            artist = artists[0].get('name') if artists else track_info.get('artistName') or track_info.get('artist', '')
+                            artist = artists[0].get('name') if artists else track_info.get('artistName', '')
                             song = track_info.get('name') or ''
                             album = track_info.get('album') or ''
                             img = track_info.get('image') or ''
@@ -259,22 +259,22 @@ class LastFmCog(commands.Cog):
                             description=desc, 
                             color=LASTFM_COLOR
                         )
-                        preview_embed.set_author(name=format_name(interaction.user), icon_url=img)
-                        
-                        from src.utils.images import get_circular_pfp_file
-                        pfp_file = await get_circular_pfp_file(img)
-                        
-                        view = ApplyAvatarView(self.bot, artist, img, original_user=interaction.user, track=song, album=album)
-                        
-                        if pfp_file:
-                            preview_embed.set_image(url="attachment://pfp_preview.png")
-                            msg = await interaction.followup.send(content=status_msg, file=pfp_file, embed=preview_embed, view=view, ephemeral=True, wait=True)
-                        else:
-                            preview_embed.set_image(url=img)
-                            msg = await interaction.followup.send(content=status_msg, embed=preview_embed, view=view, ephemeral=True, wait=True)
+                            preview_embed.set_author(name=format_name(interaction.user), icon_url=img)
                             
-                        view.original_msg = msg
-                        return
+                            from src.utils.images import get_circular_pfp_file
+                            pfp_file = await get_circular_pfp_file(img)
+                            
+                            view = ApplyAvatarView(self.bot, artist, img, original_user=interaction.user, track=song, album=album)
+                            
+                            if pfp_file:
+                                preview_embed.set_image(url="attachment://pfp_preview.png")
+                                msg = await interaction.followup.send(content=status_msg, file=pfp_file, embed=preview_embed, view=view, ephemeral=True, wait=True)
+                            else:
+                                preview_embed.set_image(url=img)
+                                msg = await interaction.followup.send(content=status_msg, embed=preview_embed, view=view, ephemeral=True, wait=True)
+                                
+                            view.original_msg = msg
+                            return
         except Exception as e:
             pass
             
@@ -839,7 +839,7 @@ class LastFmCog(commands.Cog):
                 if track_info:
                     track_info = track_info if isinstance(track_info, dict) else {}
                     artists = track_info.get('artists', [])
-                    artist = artists[0].get('name') if artists else track_info.get('artistName') or track_info.get('artist', '')
+                    artist = artists[0].get('name') if artists else track_info.get('artistName', '')
                     song = track_info.get('name') or ''
                     album = track_info.get('album') or ''
                     img = track_info.get('image') or ''
@@ -902,7 +902,7 @@ class LastFmCog(commands.Cog):
                     
                     track_info = track_info if isinstance(track_info, dict) else {}
                     artists = track_info.get('artists', [])
-                    artist = artists[0].get('name') if artists else track_info.get('artistName') or track_info.get('artist', '')
+                    artist = artists[0].get('name') if artists else track_info.get('artistName', '')
                     song = track_info.get('name') or ''
                     album = track_info.get('album') or ''
                     img = track_info.get('image') or ''
@@ -1222,7 +1222,7 @@ class LastFmCog(commands.Cog):
         
         track_info = track_info if isinstance(track_info, dict) else {}
         artists = track_info.get('artists', [])
-        artist = artists[0].get('name') if artists else track_info.get('artistName') or track_info.get('artist', '')
+        artist = artists[0].get('name') if artists else track_info.get('artistName', '')
         song = track_info.get('name', '')
         album = track_info.get('album', '')
         img = track_info.get('image', '')
