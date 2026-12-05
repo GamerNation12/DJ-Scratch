@@ -4238,68 +4238,45 @@ async def process_recent(user):
     username = await get_statsfm_username(user.id)
     d_source = await get_user_data_source(user.id)
     if username and d_source != 'imported_only':
-        data = await fetch_now_playing(username, 15)
+        data = await fetch_now_playing(username, 10)
         if data and 'recenttracks' in data and 'track' in data['recenttracks'] and data['recenttracks']['track']:
-            tracks = data['recenttracks']['track']
-
             lines = []
-            current_artist = None
-            np_emoji = Theme.FIRE
-
-            for i, t in enumerate(tracks):
+            for i, t in enumerate(data['recenttracks']['track'][:10]):
                 is_np = i == 0 and t.get('@attr', {}).get('nowplaying') == 'true'
+                prefix = "🎶" if is_np else f"` {i+1}. `"
                 track_name = t.get('name', 'Unknown Track')
                 artist_name = t.get('artist', {}).get('#text', 'Unknown Artist')
-                album_name = t.get('album', {}).get('#text', 'Unknown Album')
-                track_plays = t.get('playcount', '0')
-
+                # Fetch timestamp
                 ts = ""
                 if not is_np and 'date' in t and 'uts' in t['date']:
                     ts = f" <t:{t['date']['uts']}:R>"
-
-                if artist_name != current_artist:
-                    current_artist = artist_name
-                    lines.append(f"\n**{artist_name}**")
-
-                prefix = f"{np_emoji} Now Playing" if is_np else f"`{i+1}.`"
-                lines.append(f"{prefix} **{track_name}** — {track_plays} plays{ts}")
-
-            description = chr(10).join(lines)
-            if len(description) > 4000:
-                description = description[:3900] + "\n…"
-
-            embed = Theme.get_embed(description=description, color=Theme.LASTFM)
+                
+                track_formatted = f"**{track_name}**{ts}"
+                lines.append(f"{prefix} {track_formatted} — *{artist_name}*")
+                
+            embed = Theme.get_embed(description=chr(10).join(lines), color=LASTFM_COLOR)
             embed.set_author(name=f"{format_name(user)}'s Recent Tracks", icon_url=user.display_avatar.url)
-
-            first_track = tracks[0]
+            
+            # Use album art for thumbnail if available
+            first_track = data['recenttracks']['track'][0]
             thumbnail_url = user.display_avatar.url
             if 'image' in first_track and len(first_track['image']) > 0:
+                # get the largest image
                 img_url = first_track['image'][-1].get('#text')
                 if img_url:
                     thumbnail_url = img_url
+                    
             embed.set_thumbnail(url=thumbnail_url)
-
-            if tracks[0].get('@attr', {}).get('nowplaying') == 'true':
-                embed.set_footer(text="🔥 Now Playing • Last.fm")
-            else:
-                embed.set_footer(text="Recent Tracks • Last.fm")
             return embed, None
+    # Fallback to local DB
     if d_source != 'lastfm_only':
         local = await get_local_recent_tracks(user.id, 10)
         if local:
-            lines = []
-            current_artist = None
-            for i, (t, a, ts) in enumerate(local[:15]):
-                if a != current_artist:
-                    current_artist = a
-                    lines.append(f"\n**{a}**")
-                ts_str = f" <t:{int(ts.timestamp())}:R>" if ts else ""
-                lines.append(f"`{i+1}.` **{t}**{ts_str}")
-            description = chr(10).join(lines)
-            embed = Theme.get_embed(description=description, color=Theme.LASTFM)
+            lines = [f"` {i+1}. ` **{t}**" + (f" <t:{int(ts.timestamp())}:R>" if ts else "") + f" — *{a}*" for i, (t, a, ts) in enumerate(local)]
+            embed = Theme.get_embed(description=chr(10).join(lines), color=LASTFM_COLOR)
             embed.set_author(name=f"{format_name(user)}'s Recent Tracks *(Imported)*", icon_url=user.display_avatar.url)
             embed.set_thumbnail(url=user.display_avatar.url)
-            embed.set_footer(text="Recent Tracks • Imported Data")
+            embed.set_footer(text=f"Requested by {format_name(user)} • Using Imported Data", icon_url=user.display_avatar.url)
             return embed, None
     if not username:
         return Theme.get_error_embed(description=f"**{user.name}** hasn't linked a Last.fm account! Link it with `/login` or import history on the web portal."), None
