@@ -52,3 +52,4 @@ export async function sendDiscordDM(userId: string, content: string, components?
     return false;
   }
 }
+
