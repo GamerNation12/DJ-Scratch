@@ -674,9 +674,9 @@ class SpotifyRemote(commands.Cog):
         except Exception:
             pass
         try:
-            from src.core.events import get_statsfm_username
+            from src.core.events import get_lastfm_username
             from src.utils.api import fetch_now_playing
-            username = await get_statsfm_username(user_id)
+            username = await get_lastfm_username(user_id)
             if username:
                 data = await fetch_now_playing(username, 1)
                 tracks = (data or {}).get("recenttracks", {}).get("track") or []

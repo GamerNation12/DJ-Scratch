@@ -1,11 +1,11 @@
 import discord
 from src.core.theme import Theme
 from src.core.database import db_fetch, format_name, get_local_artist_playcount
-from src.core.events import get_statsfm_username, fetch_now_playing, bot
+from src.core.events import get_lastfm_username, fetch_now_playing, bot
 from src.utils.api import fetch_artist_info, fetch_album_info, fetch_track_info, fetch_deezer_artist_image
 
 async def get_current_playing_fallback(user, type_needed="artist"):
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     if not username: return None, None, None
     np = await fetch_now_playing(username, 1)
     if np and 'recenttracks' in np and np['recenttracks']['track']:
@@ -24,7 +24,7 @@ async def process_artist_info(user, artist_name=None):
         if not artist_name:
             return Theme.get_error_embed(description="You must provide an artist name or be currently scrobbling one."), None
     
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     api_data = await fetch_artist_info(username or "dj-scratch", artist_name)
     
     if not api_data or 'error' in api_data or 'artist' not in api_data:
@@ -79,7 +79,7 @@ async def process_album_info(user, args=None):
     if not artist_name or not album_name:
         return Theme.get_error_embed(description="Please provide `Artist - Album` or be playing an album."), None
 
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     api_data = await fetch_album_info(username or "dj-scratch", artist_name, album_name)
     
     if not api_data or 'error' in api_data or 'album' not in api_data:
@@ -126,7 +126,7 @@ async def process_track_info(user, args=None):
     if not artist_name or not track_name:
         return Theme.get_error_embed(description="Please provide `Artist - Track` or be playing a track."), None
 
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     api_data = await fetch_track_info(username or "dj-scratch", artist_name, track_name)
     
     if not api_data or 'error' in api_data or 'track' not in api_data:

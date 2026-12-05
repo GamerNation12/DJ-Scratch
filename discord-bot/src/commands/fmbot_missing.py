@@ -479,11 +479,11 @@ class FmbotMissingCog(commands.Cog):
     async def youtube_prefix(self, ctx, *, query: str = None):
         from src.core import fmbot_extras as X
         from src.utils.api import fetch_now_playing
-        from src.core.events import get_statsfm_username
+        from src.core.events import get_lastfm_username
         q = query
         if not q:
             try:
-                ln = await get_statsfm_username(ctx.author.id)
+                ln = await get_lastfm_username(ctx.author.id)
                 d = await fetch_now_playing(ln, 1)
                 t = d["recenttracks"]["track"][0]
                 an = t["artist"]["#text"]

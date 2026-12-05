@@ -151,8 +151,8 @@ class InfoCog(commands.Cog):
     async def send_outofsync(self, context):
         user = context.author if isinstance(context, commands.Context) else context.user
         
-        from src.core.events import get_statsfm_username
-        username = await get_statsfm_username(user.id)
+        from src.core.events import get_lastfm_username
+        username = await get_lastfm_username(user.id)
         
         lastfm_link = f"[your Last.fm account](https://www.last.fm/user/{username})" if username else "your Last.fm account"
         

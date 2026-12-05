@@ -13,10 +13,6 @@ from datetime import datetime, timedelta, timezone
 import asyncpg
 import uuid
 from ..utils.api import *
-from ..utils.statsfm import (
-    statsfm_user_currently_streaming, statsfm_user_recent,
-    statsfm_user_top_artists, statsfm_user_top_tracks, statsfm_user_profile,
-)
 
 # Monotonic clock for boot timing logs (cold start diagnostics).
 BOOT_T0 = time.monotonic()
@@ -24,10 +20,6 @@ BOOT_T0 = time.monotonic()
 BOOT_SCHEMA_VERSION = "7"
 
 FM_TRACK_CACHE = {}
-
-# Maintenance mode: when True, all non-owner commands are blocked with a
-# maintenance message. stats.fm message reactions still work (on_message).
-_maintenance_mode = False
 
 # A single track can't play forever: if the same (user, track) claims
 # now-playing for longer than this, the flag is frozen — no Spotify needed.
@@ -125,7 +117,7 @@ async def track_fm_message(msg, user):
         if not msg or not getattr(msg, "id", None):
             return
         from src.core.database import fm_live_track
-        username = await get_statsfm_username(user.id)
+        username = await get_lastfm_username(user.id)
         if not username:
             return
         data = await fetch_now_playing(username, 1)
@@ -197,7 +189,7 @@ async def fm_live_watch():
             by_user.setdefault(str(r["user_id"]), []).append(r)
         for uid, rws in by_user.items():
             try:
-                lname = await get_statsfm_username(int(uid))
+                lname = await get_lastfm_username(int(uid))
                 if not lname:
                     continue
                 data = await fetch_now_playing(lname, 2)
@@ -2421,7 +2413,7 @@ async def check_if_logged_in(interaction: discord.Interaction) -> bool:
     if interaction.command and interaction.command.name in allowed_commands:
         return True
         
-    username = await get_statsfm_username(interaction.user.id)
+    username = await get_lastfm_username(interaction.user.id)
     if not username:
         embed = Theme.get_warning_embed(
             title="Link Your Account",
@@ -2469,7 +2461,7 @@ async def global_login_check_prefix(ctx) -> bool:
     if ctx.command and ctx.command.name in allowed_commands:
         return True
         
-    username = await get_statsfm_username(ctx.author.id)
+    username = await get_lastfm_username(ctx.author.id)
     if not username:
         embed = Theme.get_warning_embed(
             title="Link Your Account",
@@ -2486,47 +2478,6 @@ async def global_login_check_prefix(ctx) -> bool:
             pass
         return False
     return True
-
-
-@bot.check
-async def global_maintenance_check_prefix(ctx) -> bool:
-    if ctx.author.id == OWNER_ID:
-        return True
-    if await _load_maintenance_mode():
-        embed = Theme.get_embed(
-            title="🔧 Maintenance Mode",
-            description="The bot is temporarily in maintenance mode. "
-                        "Most commands are disabled — only stats.fm message reactions still work. "
-                        "Please try again later.",
-            color=Theme.WARNING
-        )
-        try:
-            await ctx.send(embed=embed)
-        except:
-            pass
-        return False
-    return True
-
-async def global_maintenance_check_slash(interaction: discord.Interaction) -> bool:
-    if interaction.user.id == OWNER_ID:
-        return True
-    if await _load_maintenance_mode():
-        embed = Theme.get_embed(
-            title="🔧 Maintenance Mode",
-            description="The bot is temporarily in maintenance mode. "
-                        "Most commands are disabled — only stats.fm message reactions still work. "
-                        "Please try again later.",
-            color=Theme.WARNING
-        )
-        try:
-            await interaction.response.send_message(embed=embed, ephemeral=True)
-        except:
-            pass
-        return False
-    return True
-
-bot.tree.interaction_check = global_maintenance_check_slash
-
 
 @bot.event
 async def on_app_command_completion(interaction: discord.Interaction, command: discord.app_commands.Command | discord.app_commands.ContextMenu):
@@ -2577,54 +2528,6 @@ async def on_app_command_completion(interaction: discord.Interaction, command: d
     except Exception:
         pass
 
-
-@bot.command(name="maintenance", aliases=["maint"])
-@commands.is_owner()
-async def maintenance_toggle(ctx, state: str = None):
-    """Enable or disable maintenance mode. Owner only."""
-    global _maintenance_mode
-    if state is None:
-        await _load_maintenance_mode()
-        await ctx.send(f"Maintenance mode is currently: **{'ON' if _maintenance_mode else 'OFF'}**")
-        return
-    if state.lower() in ("on", "true", "1", "enable"):
-        _maintenance_mode = True
-        await _save_maintenance_mode(True)
-        await ctx.send("🔧 Maintenance mode **enabled**. Commands disabled for everyone except owner.")
-    elif state.lower() in ("off", "false", "0", "disable"):
-        _maintenance_mode = False
-        await _save_maintenance_mode(False)
-        await ctx.send("✅ Maintenance mode **disabled**. Commands restored.")
-    else:
-        await ctx.send("Usage: `,maintenance on` or `,maintenance off`")
-
-
-async def _load_maintenance_mode() -> bool:
-    """Load maintenance mode state from the database."""
-    global _maintenance_mode
-    if _maintenance_mode is not None:
-        return _maintenance_mode
-    try:
-        from src.core.database import get_global_setting, db_pool
-        if not db_pool:
-            _maintenance_mode = False
-            return False
-        val = await get_global_setting("maintenance_mode")
-        _maintenance_mode = (val == "1")
-    except Exception:
-        _maintenance_mode = False
-    return _maintenance_mode
-
-
-async def _save_maintenance_mode(enabled: bool) -> None:
-    """Persist maintenance mode state to the database."""
-    try:
-        from src.core.database import set_global_setting
-        await set_global_setting("maintenance_mode", "1" if enabled else "0")
-    except Exception:
-        pass
-
-
 @bot.event
 async def on_command_completion(ctx):
     # Every successful prefix command auto-deletes its invocation (already-
@@ -2662,8 +2565,6 @@ async def _maybe_post_pending_recap(user, send_fn):
         if not _pool:
             return
         async with _pool.acquire() as conn:
-            await conn.execute("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS recap_pending_week TEXT")
-            await conn.execute("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS recap_pending_month TEXT")
             row = await conn.fetchrow(
                 "SELECT recap_pending_week, recap_pending_month FROM user_settings WHERE user_id = $1", uid)
         if not row:
@@ -2812,7 +2713,7 @@ async def save_user(uid, username):
         pass
     print(f"{Log.GREEN}>>> Saved Last.fm user to Postgres: {username} ({uid}){Log.RESET}")
 
-async def get_statsfm_username(uid):
+async def get_lastfm_username(uid):
     if bot and bot.user and str(uid) == str(bot.user.id):
         return "DJ-Scratch"
 
@@ -2846,38 +2747,8 @@ async def get_statsfm_username(uid):
                 pass
         return uname
 
-
-async def get_statsfm_username(uid):
-    """Get the linked stats.fm username for a Discord user."""
-    # Fast path: bundle cache (populated by get_user_bundle, 2-min TTL).
-    try:
-        from src.core.database import _bundle_get, _STATSFM_USER_CACHE, _STATSFM_USER_TTL, _time as _dbtime
-        b = _bundle_get(str(uid))
-        if b is not None:
-            cached_uname = b.get('statsfm_username')
-            if cached_uname:  # Only short-circuit on hits
-                return cached_uname
-        e = _STATSFM_USER_CACHE.get(str(uid))
-        if e and e[1] > _dbtime.monotonic() and e[0]:
-            return e[0]
-    except Exception:
-        pass
-
-    global db_pool
-    if not db_pool: return None
-    async with db_pool.acquire() as conn:
-        row = await conn.fetchrow("SELECT statsfm_username FROM user_settings WHERE user_id = $1", str(uid))
-        uname = row['statsfm_username'] if row and row['statsfm_username'] else None
-        if uname:
-            try:
-                from src.core.database import _STATSFM_USER_CACHE as _c, _STATSFM_USER_TTL as _ttl, _time as _t
-                _c[str(uid)] = (uname, _t.monotonic() + _ttl)
-            except Exception:
-                pass
-        return uname
-
-
 # --- LAST.FM API FETCHERS ---
+
 
 class FMDetailsView(discord.ui.View):
     def __init__(self, bot_instance, artist, img, is_p, cd, user, spotify_url, song, original_msg=None):
@@ -3466,9 +3337,9 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
     bot_instance = getattr(ctx_int, 'client', getattr(ctx_int, 'bot', bot))
     session = getattr(bot_instance, 'session', None)
 
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     if not username:
-        return {"embed": Theme.get_error_embed(description=f"**{user.name}** hasn't linked a stats.fm account! Link with `/login`")}, False
+        return {"embed": Theme.get_error_embed(description=f"**{user.name}** hasn't linked a Last.fm account! Link with `/login`")}, False
 
     # Milestone pings ride along for free: cached profile, own task, zero /fm latency.
     try:
@@ -3485,41 +3356,29 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
     else:
         data = None
         if username:
-            # Prefer the live /streams/current endpoint; fall back to recent streams.
-            data = await statsfm_user_currently_streaming(username)
-            if not data:
-                data = await statsfm_user_recent(username, 2)
+            data = await fetch_now_playing(username, 2)
 
-    if not data:
-        return {"embed": Theme.get_error_embed(description="Could not find recent tracks on stats.fm.")}, False
-
+    if isinstance(data, dict) and 'error' in data:
+        err_msg = data.get('message', 'Unknown error')
+        return {"embed": Theme.get_error_embed(description=f"Last.fm API Error: {err_msg}\\n\\n*Note: This is an issue with Last.fm's servers, not DJ Scratch. Please try again later.*")}, False
+        
+    if not data or 'recenttracks' not in data or not data['recenttracks']['track']: 
+        return {"embed": Theme.get_error_embed(description="Could not find recent tracks.")}, False
+    
     try:
-        # stats.fm wraps current/recent in {item: {...}} or {items: [...]}
-        if isinstance(data, dict):
-            t = data.get('item') or data.get('track') or data
-            items = data.get('items')
-            if items and isinstance(t, dict) and 'items' not in t:
-                t = items[0] if items else t
-        elif isinstance(data, list):
-            t = data[0] if data else {}
-        else:
-            t = {}
+        tracks = data['recenttracks']['track']
+        t = tracks[0]
 
-        if not t:
-            return {"embed": Theme.get_error_embed(description="Could not find recent tracks on stats.fm.")}, False
-
-        # Normalize stats.fm response shape
-        track_info = t.get('track') or t
-        artist_raw = track_info.get('artists', [])
-        artist = artist_raw[0].get('name') if artist_raw else track_info.get('artistName') or track_info.get('artist', '')
-        song = track_info.get('name') or ''
-        album = track_info.get('album') or ''
-        img = track_info.get('image') or ''
+        # Normalize Last.fm response shape
+        artist_raw = t.get('artist') or {}
+        artist = artist_raw.get('#text') or ''
+        song = t.get('name') or ''
+        album_raw = t.get('album') or {}
+        album = album_raw.get('#text') or ''
+        img_list = t.get('image') or []
+        img = img_list[-1].get('#text', '') if img_list else ''
 
         raw_artist, raw_song = artist, song
-
-        # stats.fm playcount lives in top/tracks (streams field); fetch if needed.
-        track_plays = track_info.get('streams') or -1
 
         # ONE cached DB query instead of 2-3 round-trips per /fm.
         from src.core.database import get_user_bundle
@@ -3532,12 +3391,13 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
             _d_source = _bundle.get('data_source') or 'combined'
         except Exception:
             show_features, show_playcount, _d_source = False, True, 'combined'
-
+        
         spotify_url = None
+        track_plays = -1
         s_info = None
         s_artists = None
         s_track_name = None
-
+        
         if is_cached:
             p = track_data['processed']
             artist = p['artist']
@@ -3546,6 +3406,16 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
             spotify_url = p['spotify_url']
             track_plays = p['track_plays']
             t_info = p.get('t_info')
+            
+            # If we switch to stats mode but track_plays wasn't fetched previously, we need to fetch it
+            if mode == "stats" and track_plays == -1:
+                t_info = await fetch_track_info(username, raw_artist, raw_song)
+                if t_info and 'track' in t_info and 'userplaycount' in t_info['track']:
+                    track_plays = int(t_info['track']['userplaycount'])
+            else:
+                # If we switch to stats mode and track_plays was fetched but t_info wasn't cached somehow
+                if mode == "stats" and t_info is None:
+                    t_info = await fetch_track_info(username, raw_artist, raw_song)
         else:
             # Run independent DB and API tasks concurrently
             async def get_spotify_data():
@@ -3555,20 +3425,20 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
                 if not s_inf and u_token:
                     s_inf = await get_spotify_track_info(session, artist, song)
                 return s_inf
-
+    
             async def get_track_data(show_pc, m):
                 if (show_pc or m == "stats") and username:
-                    # stats.fm top tracks already carry playcount (streams); no separate call needed.
-                    return None
+                    return await fetch_track_info(username, raw_artist, raw_song)
                 return None
+    
 
             # Gather API data
             spotify_task = asyncio.create_task(get_spotify_data())
             track_info_task = asyncio.create_task(get_track_data(show_playcount, mode))
-
+    
             s_info = await spotify_task
             t_info = await track_info_task
-
+    
             s_artists = None
             s_track_name = None
 
@@ -3579,7 +3449,7 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
                     img = s_img
                 s_artists = s_info.get("artists")
                 s_track_name = s_info.get("name")
-
+    
             async def do_deezer():
                 if not img or "2a96cbd8b46e442fc41c2b86b821562f" in img:
                     try:
@@ -3589,15 +3459,17 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
                     except Exception as e:
                         print(f"Deezer fallback error: {e}")
                 return img
-
+                
             async def do_features():
                 if show_features:
                     return await apply_features(session, artist, song, s_artists, s_track_name)
                 return artist, song
-
+                
             img, (artist, song) = await asyncio.gather(do_deezer(), do_features())
 
-            # Final fallback: iTunes album lookup.
+            # Final fallback: iTunes album lookup (uses the album name, which
+            # Spotify/Deezer track searches don't). Covers tracks with no
+            # artwork anywhere else instead of showing no thumbnail at all.
             if not img or "2a96cbd8b46e442fc41c2b86b821562f" in img:
                 try:
                     itunes_img = await get_album_image_url(raw_artist, album)
@@ -3620,41 +3492,63 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
                     pass
 
         # Merge imported history when the user's data source includes it.
-        # stats.fm streams count is the authoritative playcount.
-        if (show_playcount or mode == "stats") and _d_source != 'statsfm_only':
+        # Last.fm userplaycount alone is 0 for import-only tracks, which
+        # wrongly renders "First time listening!".
+        if (show_playcount or mode == "stats") and _d_source != 'lastfm_only':
             try:
                 from src.core.database import get_local_track_playcount
-                _local = await get_local_track_playcount(user.id, raw_artist, raw_song) or 0
-                _sfm = track_plays if track_plays is not None and track_plays >= 0 else 0
+                _reg_dt = await _registered_dt(username) if username else None
+                _local = await get_local_track_playcount(user.id, raw_artist, raw_song, _reg_dt) or 0
+                # Prefer the raw Last.fm count from t_info so cached
+                # re-renders (which already store the combined value in
+                # track_plays) don't double-add imports.
+                _lastfm = None
+                try:
+                    if 't_info' in locals() and t_info and 'track' in t_info and 'userplaycount' in t_info['track']:
+                        _lastfm = int(t_info['track']['userplaycount'])
+                except (TypeError, ValueError):
+                    _lastfm = None
+                if _lastfm is None:
+                    _lastfm = track_plays if track_plays is not None and track_plays >= 0 else 0
                 if _d_source == 'imported_only':
                     track_plays = int(_local)
+                elif _reg_dt is not None:
+                    track_plays = int(_lastfm + _local)
                 else:
-                    track_plays = int(max(_sfm, _local))
+                    track_plays = int(max(_lastfm, _local))
             except Exception:
                 pass
 
-        track_url = f"https://stats.fm/user/{urllib.parse.quote(username)}/track/{urllib.parse.quote(raw_song)}"
-        # stats.fm /streams/current returns the live track; /streams/recent is history.
-        is_p = isinstance(data, dict) and data.get('item') is not None and 'items' not in data
-        # Frozen-flag guard: stats.fm doesn't have sticky nowplaying flags.
+        track_url = t.get('url', f"https://www.last.fm/music/{urllib.parse.quote(raw_artist)}/_/{urllib.parse.quote(raw_song)}")
+        is_p = t.get('@attr', {}).get('nowplaying') == 'true'
+        # Frozen-flag guard: a stuck nowplaying flag with no finished
+        # scrobbles for hours means playback stopped — word as "was".
         live = is_p
         if live and not np_session_alive(user.id, raw_artist, raw_song):
             live = False
         if live and is_p:
+            # Last.fm nowplaying flags stick (scrobbler lag, frozen flag)
+            # while the user moved on. A linked Spotify that's actively
+            # playing something else proves staleness — word as "was".
+            # Paused/unknown Spotify trusts the Last.fm flag.
             try:
                 if await spotify_refutes_now_playing(session, user.id, raw_artist, raw_song):
                     live = False
             except Exception:
                 pass
         if is_cached and live and username:
-            # Re-rendering an old message: fresh check against stats.fm.
+            # Re-rendering an old message (up/down toggle): the cached flag
+            # is from send-time. If the user changed songs since, a fresh
+            # check disagrees — word as "was", not "is".
             try:
-                fresh = await statsfm_user_currently_streaming(username)
-                f_track = fresh.get('track') or fresh if fresh else {}
-                f_song = f_track.get('name') if isinstance(f_track, dict) else ''
-                f_artists = f_track.get('artists', []) if isinstance(f_track, dict) else []
-                f_artist = f_artists[0].get('name') if f_artists else ''
-                if (f_song or '').lower() != raw_song.lower() or (f_artist or '').lower() != raw_artist.lower():
+                fresh = await fetch_now_playing(username, 1)
+                f_tracks = (fresh.get('recenttracks', {}) or {}).get('track') or []
+                ft = f_tracks[0] if f_tracks else {}
+                f_is_p = ft.get('@attr', {}).get('nowplaying') == 'true'
+                f_artist_raw = ft.get('artist', '')
+                f_artist = f_artist_raw.get('#text', '') if isinstance(f_artist_raw, dict) else str(f_artist_raw)
+                if (not f_is_p or (ft.get('name') or '').lower() != raw_song.lower()
+                        or f_artist.lower() != raw_artist.lower()):
                     live = False
             except Exception:
                 pass
@@ -3746,27 +3640,123 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
         if mode == "stats":
             desc_lines = [f"**[{song}]({track_url})**", f"**{artist}** • *{album}*"]
 
+            if len(tracks) > 1:
+                prev_t = tracks[1]
+                p_artist, p_song, p_album = prev_t['artist']['#text'], prev_t['name'], prev_t['album']['#text']
+                
+                if show_features:
+                    p_artist, p_song = await apply_features(session, p_artist, p_song)
+                
+                p_url = prev_t.get('url', f"https://www.last.fm/music/{urllib.parse.quote(p_artist)}/_/{urllib.parse.quote(p_song)}")
+                desc_lines.extend(["", "Previous:", f"**[{p_song}]({p_url})**", f"**{p_artist}** • *{p_album}*"])
+            
             if show_playcount and track_plays == 0 and live:
                 desc_lines.append("\n🎧 **First time listening!**")
 
             embed = Theme.get_embed(description=chr(10).join(desc_lines), color=color)
             embed.set_author(name=f"Now playing for {dname}" if live else f"Last played by {dname}")
             if img: embed.set_thumbnail(url=img)
-
+            
+            a_info_task = asyncio.create_task(fetch_artist_info(username, raw_artist)) if username else None
+            
             guild = getattr(ctx_int, 'guild', None)
+            crown_task = None
+            if guild and username:
+                users_db = await load_users()
+                display_names = await load_display_names()
+                member_ids = {str(m.id) for m in guild.members}
+                linked = {uid: lname for uid, lname in users_db.items() if uid in member_ids}
+                # Cap: 1 Last.fm call per member was killing /fm stats in big servers.
+                # Check at most 25 members with a concurrency limit + overall timeout.
+                if linked:
+                    async def fetch_crown():
+                        import asyncio as _aio
+                        items = list(linked.items())[:25]
+                        sem = _aio.Semaphore(8)
+
+                        async def _one(lname):
+                            async with sem:
+                                try:
+                                    return await _aio.wait_for(fetch_artist_playcount(session, lname, raw_artist), timeout=4)
+                                except Exception:
+                                    return 0
+
+                        try:
+                            results = await _aio.wait_for(_aio.gather(*[_one(ln) for _, ln in items], return_exceptions=True), timeout=6)
+                        except Exception:
+                            return None
+
+                        def get_name(uid, lname):
+                            custom_name = display_names.get(uid)
+                            if custom_name: return custom_name
+                            try:
+                                member = guild.get_member(int(uid))
+                            except Exception:
+                                member = None
+                            return member.display_name if member else lname
+
+                        lb = []
+                        for (uid, lname), pc in zip(items, results or []):
+                            if isinstance(pc, Exception) or not pc:
+                                continue
+                            lb.append({"name": get_name(uid, lname), "plays": pc})
+                        if not lb: return None
+                        lb.sort(key=lambda x: x['plays'], reverse=True)
+                        return lb[0]
+                    crown_task = asyncio.create_task(fetch_crown())
+
+            try:
+                a_info = await asyncio.wait_for(a_info_task, timeout=5) if a_info_task else None
+            except Exception:
+                try:
+                    if a_info_task:
+                        a_info_task.cancel()
+                except Exception:
+                    pass
+                a_info = None
+            crown_winner = None
+            if crown_task:
+                try:
+                    crown_winner = await asyncio.wait_for(crown_task, timeout=7)
+                except Exception:
+                    try:
+                        crown_task.cancel()
+                    except Exception:
+                        pass
+                    crown_winner = None
 
             footer_lines = []
+            if a_info and 'artist' in a_info and 'tags' in a_info['artist'] and 'tag' in a_info['artist']['tags']:
+                tags = [tag['name'].lower() for tag in a_info['artist']['tags']['tag'][:4]]
+                if tags: footer_lines.append(" - ".join(tags))
+                
             stats_line = []
+            if t_info and 'track' in t_info and t_info['track'].get('userloved') == '1':
+                stats_line.append("❤️ Loved track")
+            
+            if a_info and 'artist' in a_info and 'stats' in a_info['artist']:
+                pc = a_info['artist']['stats'].get('userplaycount', 0)
+                stats_line.append(f"{pc} artist scrobbles")
+                
+            if crown_winner:
+                stats_line.append(f"👑 {crown_winner['name']} ({crown_winner['plays']} plays)")
+            
+            meta = []
+            if release_date:
+                meta.append(f"📅 {release_date}")
             if show_playcount and track_plays > 0:
-                stats_line.append(f"{track_plays} streams")
+                meta.append(f"🔢 {track_plays} plays")
             if stats_line:
-                footer_lines.append(" • ".join(stats_line))
+                meta.append(" • ".join(stats_line))
             if not live and not is_cached:
-                footer_lines.append("Scrobbles frozen? Run ,outofsync")
+                meta.append("Scrobbles frozen? Run ,outofsync")
+            if meta:
+                footer_lines.append(" • ".join(meta))
+                
             if footer_lines:
                 embed.set_footer(text=chr(10).join(footer_lines))
-
-            view = FMActionsView(bot_instance, raw_artist, img, is_p=is_p, cd=cd, user=user, spotify_url=spotify_url, song=raw_song, current_mode="stats", track_data={'raw_data': data, 'processed': {'artist': artist, 'song': song, 'img': img, 'spotify_url': spotify_url, 'track_plays': track_plays, 't_info': None}})
+            
+            view = FMActionsView(bot_instance, raw_artist, img, is_p=is_p, cd=cd, user=user, spotify_url=spotify_url, song=raw_song, current_mode="stats", track_data={'raw_data': data, 'processed': {'artist': artist, 'song': song, 'img': img, 'spotify_url': spotify_url, 'track_plays': track_plays, 't_info': t_info if 't_info' in locals() else None}})
             result = {"embed": embed, "view": view}
             return result, is_p
 
@@ -3800,7 +3790,7 @@ async def process_fm(ctx_int, user, mode="full", track_data=None):
         print(f"parsing error: {e}")
         return {"embed": Theme.get_error_embed(description="Error formatting track.")}, False
 async def process_top_artists(user, input_period=None):
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     api_p, disp_p = get_period_data(input_period)
     
     d_source = await get_user_data_source(user.id)
@@ -3809,25 +3799,31 @@ async def process_top_artists(user, input_period=None):
     combined = {}
     original_names = {}
     if username and d_source != 'imported_only':
-        data = await statsfm_user_top_artists(username, 1000)
-        if data:
-            for a in data:
-                key = a['name'].lower()
-                combined[key] = int(a.get('playcount', 0))
-                original_names[key] = a['name']
+        if not (api_p.isdigit() and len(api_p) == 4):
+            data = await fetch_top_artists(username, api_p, 1000)
+            if data and 'topartists' in data:
+                for a in data['topartists']['artist']:
+                    key = a['name'].lower()
+                    combined[key] = int(a['playcount'])
+                    original_names[key] = a['name']
 
     local_data = {}
-    d_source_val = await get_user_data_source(user.id)
-    if d_source_val != 'statsfm_only':
-        local_data = await get_local_top_artists(user.id, 100000, api_p)
+    # Era-aware merge (overall only): imports predating the Last.fm account
+    # are unique history (added); newer ones likely overlap scrobbles (max).
+    reg_dt = await _registered_dt(username) if (username and api_p == 'overall') else None
+    if d_source != 'lastfm_only':
+        if reg_dt is not None:
+            local_data = await get_local_top_artists(user.id, 100000, api_p, before_dt=reg_dt)
+        else:
+            local_data = await get_local_top_artists(user.id, 100000, api_p, before_dt=None)
 
     if not username and not local_data:
-        return Theme.get_error_embed(description=f"**{user.name}** hasn't linked a stats.fm account! Link it with `/login` or import history on the web portal."), None, None
+        return Theme.get_error_embed(description=f"**{user.name}** hasn't linked a Last.fm account! Link it with `/login` or import history on the web portal."), None, None
 
     for artist, count in local_data.items():
         key = artist.lower()
         if key in combined:
-            combined[key] = combined[key] + count
+            combined[key] = combined[key] + count if reg_dt is not None else max(combined[key], count)
         else:
             combined[key] = count
             original_names[key] = artist
@@ -3835,11 +3831,11 @@ async def process_top_artists(user, input_period=None):
     sorted_artists = sorted([(original_names[k], count) for k, count in combined.items()], key=lambda x: x[1], reverse=True)
     if not sorted_artists: return Theme.get_error_embed(description="No artist data found."), None, None
 
-    view = TopItemsPaginator(user, sorted_artists, disp_p, username if d_source_val != 'imported_only' else None, 'ta')
+    view = TopItemsPaginator(user, sorted_artists, disp_p, username if d_source != 'imported_only' else None, 'ta')
     embed = view.generate_embed()
     return embed, view, None
 async def process_top_tracks(user, input_period=None):
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     api_p, disp_p = get_period_data(input_period)
 
     d_source = await get_user_data_source(user.id)
@@ -3848,25 +3844,29 @@ async def process_top_tracks(user, input_period=None):
     combined = {}
     original_names = {}
     if username and d_source != 'imported_only':
-        data = await statsfm_user_top_tracks(username, 1000)
-        if data:
-            for t in data:
-                k = (t['name'].lower(), t['artist'].lower())
-                combined[k] = int(t.get('playcount', 0))
-                original_names[k] = (t['name'], t['artist'])
+        if not (api_p.isdigit() and len(api_p) == 4):
+            data = await fetch_top_tracks(username, api_p, 1000)
+            if data and 'toptracks' in data:
+                for t in data['toptracks']['track']:
+                    k = (t['name'].lower(), t['artist']['name'].lower())
+                    combined[k] = int(t['playcount'])
+                    original_names[k] = (t['name'], t['artist']['name'])
 
     local_tracks = []
-    d_source_val = await get_user_data_source(user.id)
-    if d_source_val != 'statsfm_only':
-        local_tracks = await get_local_top_tracks(user.id, 100000, api_p)
+    reg_dt = await _registered_dt(username) if (username and api_p == 'overall') else None
+    if d_source != 'lastfm_only':
+        if reg_dt is not None:
+            local_tracks = await get_local_top_tracks(user.id, 100000, api_p, before_dt=reg_dt)
+        else:
+            local_tracks = await get_local_top_tracks(user.id, 100000, api_p, before_dt=None)
 
     if not username and not local_tracks:
-        return Theme.get_error_embed(description=f"**{user.name}** hasn't linked a stats.fm account! Link it with `/login` or import history on the web portal."), None, None
+        return Theme.get_error_embed(description=f"**{user.name}** hasn't linked a Last.fm account! Link it with `/login` or import history on the web portal."), None, None
 
     for track_name, artist_name, plays in local_tracks:
         k = (track_name.lower(), artist_name.lower())
         if k in combined:
-            combined[k] = combined[k] + plays
+            combined[k] = combined[k] + plays if reg_dt is not None else max(combined[k], plays)
         else:
             combined[k] = plays
             original_names[k] = (track_name, artist_name)
@@ -3874,14 +3874,15 @@ async def process_top_tracks(user, input_period=None):
     sorted_tracks = sorted([(original_names[k][0], original_names[k][1], count) for k, count in combined.items()], key=lambda x: x[2], reverse=True)
     if not sorted_tracks: return Theme.get_error_embed(description="No track data found."), None, None
 
-    view = TopItemsPaginator(user, sorted_tracks, disp_p, username if d_source_val != 'imported_only' else None, 'tt')
+    view = TopItemsPaginator(user, sorted_tracks, disp_p, username if d_source != 'imported_only' else None, 'tt')
     embed = view.generate_embed()
     return embed, view, None
 
 async def process_top_albums(user, input_period=None):
     from .database import get_local_top_albums
+    from src.utils.api import fetch_top_albums
     
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     api_p, disp_p = get_period_data(input_period)
 
     d_source = await get_user_data_source(user.id)
@@ -3889,21 +3890,30 @@ async def process_top_albums(user, input_period=None):
     combined = {}
     original_names = {}
     if username and d_source != 'imported_only':
-        # stats.fm doesn't expose a top/albums endpoint; fall back to local data only.
-        pass
+        if not (api_p.isdigit() and len(api_p) == 4):
+            data = await fetch_top_albums(username, api_p, 1000)
+            if data and 'topalbums' in data:
+                for a in data['topalbums']['album']:
+                    artist_name = a['artist']['name'] if isinstance(a.get('artist'), dict) else (a.get('artist') or "Unknown")
+                    k = (a['name'].lower(), artist_name.lower())
+                    combined[k] = int(a['playcount'])
+                    original_names[k] = (a['name'], artist_name)
 
     local_albums = []
-    d_source_val = await get_user_data_source(user.id)
-    if d_source_val != 'statsfm_only':
-        local_albums = await get_local_top_albums(user.id, 100000, api_p)
+    reg_dt = await _registered_dt(username) if (username and api_p == 'overall') else None
+    if d_source != 'lastfm_only':
+        if reg_dt is not None:
+            local_albums = await get_local_top_albums(user.id, 100000, api_p, before_dt=reg_dt)
+        else:
+            local_albums = await get_local_top_albums(user.id, 100000, api_p, before_dt=None)
 
     if not username and not local_albums:
-        return Theme.get_error_embed(description=f"**{user.name}** hasn't linked a stats.fm account! Link it with `/login` or import history on the web portal."), None, None
+        return Theme.get_error_embed(description=f"**{user.name}** hasn't linked a Last.fm account! Link it with `/login` or import history on the web portal."), None, None
 
     for album_name, artist_name, plays in local_albums:
         k = (album_name.lower(), artist_name.lower())
         if k in combined:
-            combined[k] = combined[k] + plays
+            combined[k] = combined[k] + plays if reg_dt is not None else max(combined[k], plays)
         else:
             combined[k] = plays
             original_names[k] = (album_name, artist_name)
@@ -3911,7 +3921,7 @@ async def process_top_albums(user, input_period=None):
     sorted_albums = sorted([(original_names[k][0], original_names[k][1], count) for k, count in combined.items()], key=lambda x: x[2], reverse=True)
     if not sorted_albums: return Theme.get_error_embed(description="No album data found."), None, None
 
-    view = TopItemsPaginator(user, sorted_albums, disp_p, username if d_source_val != 'imported_only' else None, 'tab')
+    view = TopItemsPaginator(user, sorted_albums, disp_p, username if d_source != 'imported_only' else None, 'tab')
     embed = view.generate_embed()
     return embed, view, None
 
@@ -4170,7 +4180,7 @@ class ArtistTracksPaginator(discord.ui.View):
         await interaction.response.edit_message(embed=self.generate_embed(), view=self)
 
 async def process_artist_tracks(user, artist_name):
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     d_source = await get_user_data_source(user.id)
 
     # Auto-detect from now-playing carries our own ", feat" suffixes
@@ -4235,7 +4245,7 @@ async def process_recent(user):
     bot_instance = bot
     session = getattr(bot_instance, 'session', None)
 
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     d_source = await get_user_data_source(user.id)
     if username and d_source != 'imported_only':
         data = await fetch_now_playing(username, 10)
@@ -4284,7 +4294,7 @@ async def process_recent(user):
 
 
 async def process_judge(user):
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     
     d_source = await get_user_data_source(user.id)
     # 1. Gather Top 14 Artists
@@ -4407,7 +4417,7 @@ async def process_profile(user):
     bot_instance = bot
     session = getattr(bot_instance, 'session', None)
 
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     local_total = await get_local_total_plays(user.id)
 
     from src.core.database import get_user_created_at
@@ -4655,7 +4665,7 @@ async def process_whoknows(guild, user, artist_name):
     if not linked: return Theme.get_error_embed(description="No one in this server has linked their account or imported data."), None
     
     if not artist_name:
-        username = await get_statsfm_username(user.id)
+        username = await get_lastfm_username(user.id)
         if not username: return Theme.get_error_embed(description="Link account or provide an artist name."), None
         np_data = await fetch_now_playing(username, 1)
         try: artist_name = np_data['recenttracks']['track'][0]['artist']['#text']
@@ -4727,7 +4737,7 @@ async def process_whoknowstrack(guild, user, query):
     artist_name = None
     track_name = None
     if not query:
-        username = await get_statsfm_username(user.id)
+        username = await get_lastfm_username(user.id)
         if not username: return Theme.get_error_embed(description="Link account or provide an `Artist - Track`."), None
         np_data = await fetch_now_playing(username, 1)
         try:
@@ -4780,7 +4790,7 @@ async def process_whoknowsalbum(guild, user, query):
     artist_name = None
     album_name = None
     if not query:
-        username = await get_statsfm_username(user.id)
+        username = await get_lastfm_username(user.id)
         if not username: return Theme.get_error_embed(description="Link account or provide an `Artist - Album`."), None
         np_data = await fetch_now_playing(username, 1)
         try:
@@ -4831,9 +4841,9 @@ async def process_taste(guild, user1, user2):
     if user1.id == user2.id:
         return Theme.get_error_embed(description="You can't compare taste with yourself!"), None
         
-    username1 = await get_statsfm_username(user1.id)
-    username1 = await get_statsfm_username(user1.id)
-    username2 = await get_statsfm_username(user2.id)
+    username1 = await get_lastfm_username(user1.id)
+    username1 = await get_lastfm_username(user1.id)
+    username2 = await get_lastfm_username(user2.id)
     
     from src.core.database import get_local_total_plays
     if not username1 and (await get_local_total_plays(user1.id)) == 0:
@@ -4933,12 +4943,12 @@ async def process_live(user):
     friends = await get_friends(user.id)
     accepted = [f for f in (friends or []) if f.get('status') == 'accepted' and str(f.get('id')) != str(user.id)]
     if not accepted:
-        if (await get_local_total_plays(user.id)) == 0 and not await get_statsfm_username(user.id):
+        if (await get_local_total_plays(user.id)) == 0 and not await get_lastfm_username(user.id):
             return Theme.get_error_embed(description="Link Last.fm with `/login` and add friends with `/social addfriend` first!"), None
         return Theme.get_error_embed(description="You have no DJ Scratch friends yet! Add some with `/social addfriend` or on the website."), None
 
     accepted = accepted[:10]
-    lnames = await asyncio.gather(*[get_statsfm_username(f['id']) for f in accepted])
+    lnames = await asyncio.gather(*[get_lastfm_username(f['id']) for f in accepted])
     coros, order = [], []
     for i, (f, lname) in enumerate(zip(accepted, lnames)):
         if lname:
@@ -4991,7 +5001,7 @@ async def process_insights(user):
     import math
     import time as _time
     from src.utils.api import fetch_recent_tracks, fetch_user_profile, fetch_top_artists
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     local_total = await get_local_total_plays(user.id)
     if not username and local_total == 0:
         return Theme.get_error_embed(description=f"{format_name(user)} has not linked their Last.fm account or imported data."), None
@@ -5850,7 +5860,7 @@ async def process_receipt(user, period='overall', limit=10):
     from ..utils.api import fetch_top_tracks
     import discord
     
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     if not username:
         return Theme.get_error_embed(description=f"You have not linked your Last.fm account! Use `/login` to link it."), None, None
         
@@ -6412,7 +6422,7 @@ async def process_chart(user, target_user, size: str = '3x3', period: str = 'ove
         return Theme.get_error_embed(description="Grid is too large! Maximum is `10x10`."), None
         
     target_uid = target_user.id if target_user else user.id
-    username = await get_statsfm_username(target_uid)
+    username = await get_lastfm_username(target_uid)
     
     if not username and (await get_local_total_plays(target_uid)) == 0:
         return Theme.get_error_embed(description=f"{format_name(target_user or user)} has not linked their Last.fm account or imported data."), None
@@ -6469,7 +6479,7 @@ async def process_artist_chart(user, target_user, size: str = '3x3', period: str
         return Theme.get_error_embed(description="Grid is too large! Maximum is `10x10`."), None
         
     target_uid = target_user.id if target_user else user.id
-    username = await get_statsfm_username(target_uid)
+    username = await get_lastfm_username(target_uid)
     
     if not username and (await get_local_total_plays(target_uid)) == 0:
         return Theme.get_error_embed(description=f"{format_name(target_user or user)} has not linked their Last.fm account or imported data."), None
@@ -6582,7 +6592,7 @@ async def process_streak(user, query: str = None):
     from src.core.database import format_name
     from src.utils.api import fetch_recent_tracks, fetch_now_playing
 
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     if not username:
         return Theme.get_error_embed(description="Link account or provide an artist name."), None
 
@@ -6905,7 +6915,7 @@ async def process_streak_history(user, artist: str = None):
     import urllib.parse
 
     history = await get_streak_history(user.id)
-    username = await get_statsfm_username(user.id)
+    username = await get_lastfm_username(user.id)
     if artist:
         # fmbot streaks filtering: contains match on artist name
         needle = artist.strip().lower()

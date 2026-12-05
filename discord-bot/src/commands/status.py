@@ -500,7 +500,6 @@ class StatusCog(commands.Cog):
                 _sent_col = 'recap_sent_week' if period == 'week' else 'recap_sent_month'
                 try:
                     async with db_pool.acquire() as _conn:
-                        await _conn.execute(f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {_sent_col} BOOLEAN DEFAULT FALSE")
                         await _conn.execute(f"UPDATE user_settings SET {_sent_col} = FALSE")
                 except Exception:
                     pass
@@ -525,18 +524,11 @@ class StatusCog(commands.Cog):
         if cog is None or not rows:
             return 0
         _sent_col = 'recap_sent_week' if period == 'week' else 'recap_sent_month'
-        try:
-            async with db_pool.acquire() as _conn:
-                await _conn.execute(f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {_sent_col} BOOLEAN DEFAULT FALSE")
-                await _conn.execute(f"UPDATE user_settings SET {_sent_col} = FALSE")
-        except Exception:
-            pass
         for row in rows:
             uid = row['user_id']
             try:
                 # Per-user dedup: never send the same period's recap twice.
                 async with db_pool.acquire() as _conn:
-                    await _conn.execute(f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {_sent_col} BOOLEAN DEFAULT FALSE")
                     already = await _conn.fetchval(
                         f"SELECT {_sent_col} FROM user_settings WHERE user_id = $1", uid)
                 if already:
@@ -568,7 +560,6 @@ class StatusCog(commands.Cog):
                 try:
                     _col = 'recap_pending_month' if period == 'month' else 'recap_pending_week'
                     async with db_pool.acquire() as _conn:
-                        await _conn.execute(f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {_col} TEXT")
                         await _conn.execute(
                             f"UPDATE user_settings SET {_col} = $2 WHERE user_id = $1",
                             uid, key)

@@ -17,8 +17,8 @@ def _err(desc):
 
 
 async def _lname(user):
-    from src.core.events import get_statsfm_username
-    return await get_statsfm_username(user.id)
+    from src.core.events import get_lastfm_username
+    return await get_lastfm_username(user.id)
 
 
 async def _color(user):
@@ -333,7 +333,7 @@ async def process_countrychart(user, target=None, period="overall", limit=10):
 # ---------- Phase 1: leaderboards / affinity / friends extras ----------
 
 async def process_scrobbleleaderboard(guild, user):
-    from src.core.events import get_all_valid_users, get_statsfm_username
+    from src.core.events import get_all_valid_users, get_lastfm_username
     from src.utils.api import fetch_user_profile
     if not guild:
         return _err("Must be used in a server.")
@@ -343,7 +343,7 @@ async def process_scrobbleleaderboard(guild, user):
     color = await _color(user)
     rows = []
     for uid in list(linked.keys())[:50]:
-        ln = linked[uid] or await get_statsfm_username(int(uid))
+        ln = linked[uid] or await get_lastfm_username(int(uid))
         if not ln:
             continue
         try:
@@ -370,7 +370,7 @@ async def process_scrobbleleaderboard(guild, user):
 
 async def process_timeleaderboard(guild, user):
     # Proxy: imported listening ms + 3.5min * Last.fm plays estimate
-    from src.core.events import get_all_valid_users, get_statsfm_username
+    from src.core.events import get_all_valid_users, get_lastfm_username
     from src.utils.api import fetch_user_profile
     if not guild:
         return _err("Must be used in a server.")
@@ -380,7 +380,7 @@ async def process_timeleaderboard(guild, user):
     color = await _color(user)
     rows = []
     for uid in list(linked.keys())[:50]:
-        ln = linked[uid] or await get_statsfm_username(int(uid))
+        ln = linked[uid] or await get_lastfm_username(int(uid))
         if not ln:
             continue
         try:
@@ -398,7 +398,7 @@ async def process_timeleaderboard(guild, user):
 
 
 async def process_affinity(guild, user):
-    from src.core.events import get_all_valid_users, get_combined_top_artists, get_statsfm_username
+    from src.core.events import get_all_valid_users, get_combined_top_artists, get_lastfm_username
     if not guild:
         return _err("Must be used in a server.")
     linked = await get_all_valid_users(guild)
@@ -417,7 +417,7 @@ async def process_affinity(guild, user):
         if str(uid) == str(user.id):
             continue
         try:
-            ln = linked[uid] or await get_statsfm_username(int(uid))
+            ln = linked[uid] or await get_lastfm_username(int(uid))
             if not ln:
                 continue
             theirs = await get_combined_top_artists(str(uid), ln, 50)
@@ -442,7 +442,7 @@ async def process_affinity(guild, user):
 
 async def process_friendswhoknow(user, bot, artist=None):
     from src.core.database import get_friends
-    from src.core.events import get_statsfm_username, get_combined_playcount
+    from src.core.events import get_lastfm_username, get_combined_playcount
     lname = await _lname(user)
     if not lname:
         return _err("Link your account with `/login` first.")
@@ -460,7 +460,7 @@ async def process_friendswhoknow(user, bot, artist=None):
     rows = []
     for uid in ids:
         try:
-            ln = await get_statsfm_username(int(uid))
+            ln = await get_lastfm_username(int(uid))
             pc = await get_combined_playcount(session, int(uid), ln, artist) if ln else 0
             if pc > 0:
                 rows.append((uid, pc))

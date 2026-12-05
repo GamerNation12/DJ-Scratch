@@ -275,7 +275,7 @@ class GamesCog(commands.Cog):
         return None
 
     async def run_guess_game(self, context):
-        from ..core.events import get_statsfm_username
+        from ..core.events import get_lastfm_username
         from ..utils.api import fetch_top_albums
         import aiohttp
 
@@ -290,7 +290,7 @@ class GamesCog(commands.Cog):
                 await context.followup.send(msg)
                 return
 
-        username = await get_statsfm_username(user.id)
+        username = await get_lastfm_username(user.id)
         if not username:
             msg = "You need to link your Last.fm first using `/login`!"
             if isinstance(context, discord.Interaction):
@@ -439,7 +439,7 @@ class GamesCog(commands.Cog):
         await self.run_guess_game(ctx)
 
     async def run_scramble_game(self, context):
-        from ..core.events import get_statsfm_username
+        from ..core.events import get_lastfm_username
         
         user = context.author if isinstance(context, commands.Context) else context.user
         channel = context.channel
@@ -452,7 +452,7 @@ class GamesCog(commands.Cog):
                 await context.followup.send(msg)
                 return
 
-        username = await get_statsfm_username(user.id)
+        username = await get_lastfm_username(user.id)
         if not username:
             msg = "You need to link your Last.fm first using `/login`!"
             if isinstance(context, discord.Interaction):
