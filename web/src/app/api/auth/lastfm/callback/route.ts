@@ -67,6 +67,7 @@ export async function GET(req: Request) {
     // Params: api_key, method, token
     const sigString = `api_key${apiKey}formatjsonmethodauth.getSessiontoken${token}${sharedSecret}`;
     const apiSig = crypto.createHash("md5").update(sigString, "utf8").digest("hex");
+    console.error("DEBUG Last.fm api_sig call:", { apiKey: apiKey?.slice(0, 8) + "...", apiSig, token: token?.slice(0, 8) + "..." });
 
     const params = new URLSearchParams({
       method: "auth.getSession",
@@ -79,6 +80,7 @@ export async function GET(req: Request) {
     
     const res = await fetch(url);
     const data = await res.json();
+    console.error("DEBUG Last.fm response:", { status: res.status, data });
 
     if (data.error || !data.session?.name) {
       console.error("Last.fm Auth Error:", data);
