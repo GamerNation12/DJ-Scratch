@@ -117,7 +117,7 @@ function LoginCallbackInner() {
                   <br /><br />
                   <div className="bg-gray-800/50 p-3 rounded-lg border border-gray-700 mt-2">
                     <p className="text-sm text-gray-300 mb-1">Last.fm authentication error occurred.</p>
-                    <p className="text-xs text-gray-500">If this persists, visit <a href="/support" className="text-blue-400 hover:underline">Support</a> or DM GamerNation12 on Discord.</p>
+                    <p className="text-xs text-gray-500">If this persists, visit <a href="/support" className="text-blue-400 hover:underline">Support</a> or ask in Discord support channel <code className="text-blue-400">1527127384053121036</code>.</p>
                   </div>
                 </>
               )}
