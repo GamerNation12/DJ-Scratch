@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   }
 
   const apiKey = process.env.LASTFM_API_KEY || "eee299142ac5fe73e5eb5dcd1c29bcae";
-  const sharedSecret = process.env.LASTFM_SHARED_SECRET || process.env.LASTFM_SECRET_KEY || process.env.LASTFM_API_SECRET || "e566dd2098e65ed746edc1a4a5ef62f0";
+  const sharedSecret = process.env.LASTFM_SHARED_SECRET || process.env.LASTFM_SECRET_KEY || process.env.LASTFM_API_SECRET;
 
   // Account-linking callbacks must carry the HMAC the bot put in the login
   // URL. Without this, anyone could pair their own Last.fm token with any
