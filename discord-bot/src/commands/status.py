@@ -1,3 +1,4 @@
+import asyncio
 import discord
 from discord import app_commands
 from discord.ext import commands, tasks
@@ -391,6 +392,9 @@ class StatusCog(commands.Cog):
                         except discord.NotFound:
                             changed = True # Message deleted
                         except discord.HTTPException as e:
+                            if e.status == 429:
+                                await asyncio.sleep(5)
+                                break
                             if e.status not in [500, 502, 503, 504]:
                                 print(f"Error updating status message {message_id}: {e}")
                             updated_messages.append(item)
@@ -399,6 +403,8 @@ class StatusCog(commands.Cog):
                             updated_messages.append(item)
                     else:
                         changed = True # Channel deleted/inaccessible
+                
+                await asyncio.sleep(1.5)
                         
             if changed:
                 await set_global_setting('status_messages', json.dumps(updated_messages))
