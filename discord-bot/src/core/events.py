@@ -3009,14 +3009,13 @@ class ApplyAvatarView(discord.ui.View):
                 try:
                     await self.original_msg.delete()
                 except Exception as e:
-                    if interaction.guild:
-                        await interaction.followup.send(f"⚠️ Could not delete old msg: {e}", ephemeral=True)
-                
+                    print(f"{Log.RED}>>> Could not delete old fm msg: {e}{Log.RESET}")
+
+                channel = self.original_msg.channel if self.original_msg else interaction.channel
                 try:
                     mode = await get_user_fm_mode(self.original_user.id)
                     result, is_p = await process_fm(interaction, self.original_user, mode=mode or "full", track_data=self.track_data)
-                    
-                    channel = self.original_msg.channel if self.original_msg else interaction.channel
+
                     if result and channel:
                         if isinstance(result, dict):
                             try:
@@ -3028,11 +3027,15 @@ class ApplyAvatarView(discord.ui.View):
                         else:
                             await channel.send(result)
                     else:
-                        if interaction.guild:
-                            await interaction.followup.send(f"⚠️ Could not send new msg. Result: {bool(result)}, Channel: {bool(channel)}", ephemeral=True)
+                        try:
+                            await interaction.followup.send("⚠️ Could not resend the fm response.", ephemeral=True)
+                        except Exception:
+                            await channel.send("⚠️ Could not resend the fm response.")
                 except Exception as e:
-                    if interaction.guild:
+                    try:
                         await interaction.followup.send(f"⚠️ Error resending fm: {e}", ephemeral=True)
+                    except Exception:
+                        await channel.send(f"⚠️ Error resending fm: {e}")
         else:
             if cd > 0:
                 m, s = divmod(cd, 60)
