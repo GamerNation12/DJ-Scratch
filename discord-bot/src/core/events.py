@@ -17,7 +17,7 @@ from ..utils.api import *
 # Monotonic clock for boot timing logs (cold start diagnostics).
 BOOT_T0 = time.monotonic()
 # Bump whenever the boot schema DDL below changes — applied once, then skipped.
-BOOT_SCHEMA_VERSION = "7"
+BOOT_SCHEMA_VERSION = "8"
 
 FM_TRACK_CACHE = {}
 
@@ -870,6 +870,13 @@ async def setup_hook():
             ("ALTER TABLE listens ADD COLUMN IF NOT EXISTS source TEXT DEFAULT 'import'", ()),
             ("ALTER TABLE listens ADD COLUMN IF NOT EXISTS ms_played BIGINT", ()),
             ("ALTER TABLE listens ADD COLUMN IF NOT EXISTS spotify_uri TEXT", ()),
+        ],
+        8: [
+            ("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS recap_pending_week TEXT", ()),
+            ("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS recap_pending_month TEXT", ()),
+            ("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS recap_sent_week BOOLEAN DEFAULT FALSE", ()),
+            ("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS recap_sent_month BOOLEAN DEFAULT FALSE", ()),
+            ("ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS recaps_enabled BOOLEAN DEFAULT TRUE", ()),
         ],
     }
 
