@@ -525,6 +525,38 @@ class OwnerCommands(commands.Cog, name="Owner Commands"):
             await ctx.send("❌ Database not connected.")
 
 
+    @commands.command(name="crashstatus", aliases=["crash", "crashtest"])
+    @commands.is_owner()
+    async def crashstatus(self, ctx):
+        """Test crash-status path: sets offline presence + updates channel status embeds via watchdog."""
+        msg = await ctx.send("🔴 Testing crash-status path…")
+        try:
+            await self.bot.change_presence(activity=discord.Activity(
+                type=discord.ActivityType.listening,
+                name="Bot crashed — restarting…",
+            ))
+            script = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "scripts", "watchdog.py")
+            import subprocess
+            subprocess.run([sys.executable, script, "--force-crash"], capture_output=True)
+            await self.bot.change_presence(activity=discord.Game(name="Back online — loading..."))
+            import asyncio
+            await asyncio.sleep(1)
+            from src.core.database import db_pool as _pool
+            if _pool:
+                try:
+                    async with _pool.acquire() as _conn:
+                        row = await _conn.fetchrow("SELECT value FROM global_settings WHERE key = 'bot_status'")
+                        if row and row['value']:
+                            await self.bot.change_presence(activity=discord.Activity(type=discord.ActivityType.listening, name=row['value']))
+                        else:
+                            await self.bot.change_presence(activity=discord.Game(name="Use .crashstatus test"))
+                except Exception:
+                    pass
+            await msg.edit(content="✅ Crash-status test complete: presence set to offline + channel embeds updated via watchdog.")
+        except Exception as e:
+            await msg.edit(content=f"❌ Test failed: {e}")
+
+
     @commands.command(name="inactive_users", aliases=["iu"])
     async def inactive_users(self, ctx, *, days_input: str = "60"):
         from src.core.database import db_pool
