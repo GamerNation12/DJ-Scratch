@@ -300,5 +300,39 @@ class AdminIPC(commands.Cog):
     async def before_poll_website_logs(self):
         await self.bot.wait_until_ready()
 
+    @app_commands.command(name="crashstatus", description="[OWNER] Test crash-status path: sets offline presence + updates channel status embeds via watchdog")
+    @app_commands.allowed_installs(guilds=True, users=True)
+    @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
+    async def crashstatus(self, interaction: discord.Interaction):
+        if not await self.bot.is_owner(interaction.user):
+            await interaction.response.send_message("❌ Owner only.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        try:
+            await self.bot.change_presence(activity=discord.Activity(
+                type=discord.ActivityType.listening,
+                name="Bot crashed — restarting…",
+            ))
+            script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "watchdog.py")
+            import subprocess
+            subprocess.run([sys.executable, script, "--force-crash"], capture_output=True)
+            await self.bot.change_presence(activity=discord.Game(name="Back online — loading..."))
+            import asyncio
+            await asyncio.sleep(1)
+            from .database import db_pool as _pool
+            if _pool:
+                try:
+                    async with _pool.acquire() as _conn:
+                        row = await _conn.fetchrow("SELECT value FROM global_settings WHERE key = 'bot_status'")
+                        if row and row['value']:
+                            await self.bot.change_presence(activity=discord.Activity(type=discord.ActivityType.listening, name=row['value']))
+                        else:
+                            await self.bot.change_presence(activity=discord.Game(name="Use /crashstatus test"))
+                except Exception:
+                    pass
+            await interaction.followup.send("✅ Crash-status test complete: presence set to offline + channel embeds updated via watchdog.", ephemeral=True)
+        except Exception as e:
+            await interaction.followup.send(f"❌ Test failed: {e}", ephemeral=True)
+
 async def setup(bot):
     await bot.add_cog(AdminIPC(bot))
