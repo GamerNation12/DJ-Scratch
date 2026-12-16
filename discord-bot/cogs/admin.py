@@ -528,8 +528,8 @@ class OwnerCommands(commands.Cog, name="Owner Commands"):
     @commands.command(name="crashstatus", aliases=["crash", "crashtest"])
     @commands.is_owner()
     async def crashstatus(self, ctx):
-        """Test crash-status path: sets offline presence + updates channel status embeds via watchdog."""
-        msg = await ctx.send("🔴 Testing crash-status path…")
+        """Simulate a crash: sets offline presence + updates channel status embeds via watchdog, then restarts."""
+        msg = await ctx.send("🔴 Simulating crash… presence offline + channel embeds updated, then restarting.")
         try:
             await self.bot.change_presence(activity=discord.Activity(
                 type=discord.ActivityType.listening,
@@ -537,22 +537,17 @@ class OwnerCommands(commands.Cog, name="Owner Commands"):
             ))
             script = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "scripts", "watchdog.py")
             import subprocess
-            subprocess.run([sys.executable, script, "--force-crash"], capture_output=True)
-            await self.bot.change_presence(activity=discord.Game(name="Back online — loading..."))
+            subprocess.Popen([sys.executable, script, "--force-crash"])
+            print(f"{Log.RED}>>> Simulating crash and restarting via .crashstatus{Log.RESET}")
             import asyncio
-            await asyncio.sleep(1)
-            from src.core.database import db_pool as _pool
-            if _pool:
-                try:
-                    async with _pool.acquire() as _conn:
-                        row = await _conn.fetchrow("SELECT value FROM global_settings WHERE key = 'bot_status'")
-                        if row and row['value']:
-                            await self.bot.change_presence(activity=discord.Activity(type=discord.ActivityType.listening, name=row['value']))
-                        else:
-                            await self.bot.change_presence(activity=discord.Game(name="Use .crashstatus test"))
-                except Exception:
-                    pass
-            await msg.edit(content="✅ Crash-status test complete: presence set to offline + channel embeds updated via watchdog.")
+            try:
+                if getattr(self.bot, 'session', None):
+                    await self.bot.session.close()
+                await asyncio.wait_for(self.bot.close(), timeout=10)
+            except Exception as e:
+                print(f"Crash shutdown error: {e}")
+            finally:
+                os._exit(0)
         except Exception as e:
             await msg.edit(content=f"❌ Test failed: {e}")
 
