@@ -222,6 +222,9 @@ if __name__ == "__main__":
         bot.run(token, log_level=logging.WARNING)
     except Exception as e:
         print(f"CRITICAL: Bot crashed with unhandled exception: {e}")
+        # watchdog.py updates channel status embeds via Discord REST API — no
+        # bot connection needed, so it works even when GitHub Actions watchdog
+        # (free tier) doesn't run reliably.
         import subprocess
         watchdog_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "watchdog.py")
         if os.path.exists(watchdog_path):
