@@ -42,7 +42,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       WHERE COALESCE(private_mode, FALSE) = FALSE
         AND COALESCE(is_banned, FALSE) = FALSE
         AND COALESCE(NULLIF(display_name, ''), discord_username, lastfm_username) IS NOT NULL
-      LIMIT 5000
     `;
     for (const r of rows as any[]) {
       if (!r.slug) continue;

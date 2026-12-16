@@ -14,7 +14,6 @@ export async function generateStaticParams() {
       WHERE COALESCE(private_mode, FALSE) = FALSE
         AND COALESCE(is_banned, FALSE) = FALSE
         AND COALESCE(NULLIF(display_name, ''), discord_username, lastfm_username) IS NOT NULL
-      LIMIT 2000
     `;
   } catch {
     // DB unavailable at build time — profiles render dynamically on request.
