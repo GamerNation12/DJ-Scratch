@@ -918,7 +918,7 @@ async def setup_hook():
         try:
             if "pooler.supabase.com" in db_url and ":5432" in db_url:
                 db_url = db_url.replace(":5432", ":6543")
-            db_pool = await asyncpg.create_pool(dsn=db_url, ssl="require", min_size=1, max_size=5, statement_cache_size=0)
+            db_pool = await asyncpg.create_pool(dsn=db_url, ssl="require", min_size=0, max_size=5, max_inactive_connection_lifetime=30.0, statement_cache_size=0)
             
             import src.core.database as db_module
             db_module.db_pool = db_pool
@@ -1934,6 +1934,22 @@ async def on_ready():
     bot.loop.create_task(import_worker())
     bot.loop.create_task(web_import_worker())
     bot.loop.create_task(spotify_track_length_scanner())
+
+
+@bot.event
+async def on_error(event_method, *args, **kwargs):
+    """Set a crashed/error presence so users see the bot is unhealthy."""
+    import traceback as _tb
+    etype, value, tb = __import__('sys').exc_info()
+    print(f"{Log.RED}>>> Event error in {event_method}: {_tb.format_exception(etype, value, tb)}{Log.RESET}")
+    try:
+        await bot.change_presence(activity=discord.Activity(
+            type=discord.ActivityType.listening,
+            name="Bot errored — restarting…",
+        ))
+    except Exception:
+        pass
+
 
 @bot.check
 async def global_test_bot_check(ctx):
