@@ -66,7 +66,12 @@ def deploy():
             "discord-bot/cogs",
             "discord-bot/main.py",
             "discord-bot/requirements.txt",
-            ".env"
+            ".env",
+            "web/src",
+            "web/public",
+            "web/next.config.ts",
+            "web/package.json",
+            "web/.next",
         ]
         
         def reconnect():

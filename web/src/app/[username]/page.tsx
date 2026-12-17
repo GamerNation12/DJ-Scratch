@@ -1,32 +1,73 @@
 import { sql } from "@/lib/db";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import ProfileClient from "./ProfileClient";
 
 const BASE = "https://dj-scratch.is-a-fullstack.dev";
 
-// Pre-render public profile URLs at build time so they're immediately
-// crawlable. Falls back to dynamic rendering when the DB is unreachable.
-export async function generateStaticParams() {
-  let rows: Array<{ username: string }> = [];
+// Per-profile metadata so Googlebot sees unique titles/descriptions.
+export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
+  const { username } = await params;
+  const decoded = decodeURIComponent(username || "");
+
+  // Try to fetch the profile for metadata, fall back to generic if DB is down.
+  let displayName = decoded;
+  let bio: string | null = null;
+  let playcount = 0;
+
   try {
-    rows = await sql`
-      SELECT COALESCE(NULLIF(display_name, ''), discord_username, lastfm_username) AS username
+    const rows = await sql`
+      SELECT display_name, lastfm_username, bio
       FROM user_settings
       WHERE COALESCE(private_mode, FALSE) = FALSE
         AND COALESCE(is_banned, FALSE) = FALSE
-        AND COALESCE(NULLIF(display_name, ''), discord_username, lastfm_username) IS NOT NULL
+        AND (lastfm_username ILIKE ${decoded} OR display_name ILIKE ${decoded})
+      LIMIT 1
     `;
+    if (rows[0]) {
+      const r = rows[0];
+      displayName = r.display_name || decoded;
+      bio = r.bio || null;
+      try {
+        const pc = await sql`SELECT COUNT(*)::int AS c FROM listens WHERE user_id = ${r.user_id}`;
+        playcount = Number(pc[0]?.c || 0);
+      } catch {}
+    }
   } catch {
-    // DB unavailable at build time — profiles render dynamically on request.
+    // DB unavailable — use the username as-is.
   }
-  return rows.map((r) => ({ username: String(r.username || "") }));
+
+  const title = `${displayName} | DJ Scratch Profile`;
+  const description = bio
+    ? `${bio} — View ${displayName}'s music listening stats on DJ Scratch (${playcount.toLocaleString()} scrobbles).`
+    : `View ${displayName}'s music listening stats on DJ Scratch — Last.fm & Spotify scrobbles, top artists, and recaps.`;
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `${BASE}/${encodeURIComponent(decoded)}` },
+    openGraph: {
+      title,
+      description,
+      url: `${BASE}/${encodeURIComponent(decoded)}`,
+      type: "profile",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
+  };
 }
 
 export default async function ProfilePage({ params }: { params: Promise<{ username: string }> }) {
   const { username: rawUsername } = await params;
   const username = decodeURIComponent(rawUsername || "");
 
-  // Lightweight server fetch so the HTML contains indexable profile data.
+  // Server-side fetch so the HTML contains indexable profile data.
   let initialProfile: any = null;
+  let profileFound = false;
+
   try {
     const rows = await sql`
       SELECT user_id, lastfm_username, display_name, bio, website
@@ -38,6 +79,7 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
     `;
     if (rows[0]) {
       const r = rows[0];
+      profileFound = true;
       let playcount = 0;
       try {
         const pc = await sql`SELECT COUNT(*)::int AS c FROM listens WHERE user_id = ${r.user_id}`;
@@ -53,6 +95,11 @@ export default async function ProfilePage({ params }: { params: Promise<{ userna
     }
   } catch {
     initialProfile = null;
+  }
+
+  if (!profileFound) {
+    // Return a 404 for unknown/private/banned usernames.
+    return notFound();
   }
 
   return <ProfileClient username={username} initialProfile={initialProfile} />;
