@@ -89,6 +89,8 @@ function Vinyl() {
 }
 
 export default function NotFound() {
+  const [roastOpen, setRoastOpen] = useState(false);
+
   return (
     <div className="min-h-screen bg-plum-950 text-white flex flex-col items-center justify-center relative overflow-hidden">
       {/* Background blobs */}
@@ -117,26 +119,26 @@ export default function NotFound() {
           doesn&rsquo;t exist (or went on an extended tour).
         </p>
 
-        {/* Spoiler roast */}
-        <details className="mt-6 flex flex-col items-center gap-3 cursor-pointer select-none group">
-          <summary
-            className="inline-flex items-center gap-2 px-5 py-2 rounded-full border border-candy/30 bg-candy/5 text-candy/70 text-xs font-display font-bold uppercase tracking-widest hover:bg-candy/20 hover:text-candy transition-colors duration-200 list-none"
-            style={{ WebkitAppearance: "none", appearance: "none" }}
-          >
-            <span>Why did you end up here?</span>
-            <svg className="w-4 h-4 rotate-0 transition-transform duration-300 group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7"/></svg>
-          </summary>
-          <div className="mt-3 p-5 rounded-2xl border border-white/5 bg-white/5 text-zinc-200 text-sm leading-relaxed animate-fade-in-up animation-delay-100 relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-r from-candy/10 via-transparent to-volt/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
-            <p className="font-display font-semibold italic text-candy/80 mb-2">
+        {/* Big clickable roast button */}
+        <button
+          onClick={() => setRoastOpen(!roastOpen)}
+          className={`w-full sm:w-auto px-8 py-4 rounded-2xl border-2 text-candy font-display font-bold uppercase tracking-widest transition-all duration-300 transform hover:scale-105 hover:rotate-[2deg] ${roastOpen ? "bg-candy text-zinc-950 shadow-[0_0_40px_rgba(255,47,179,0.6)]" : "border-candy/40 hover:border-candy hover:bg-candy/10"}`}
+        >
+          {roastOpen ? "Hide the roast" : "Roast me for clicking this broken link"}
+        </button>
+
+        {roastOpen && (
+          <div className="mt-4 p-6 rounded-2xl border border-white/10 bg-white/5 text-zinc-200 animate-fade-in-up animation-delay-100 relative overflow-hidden shadow-[0_0_50px_rgba(255,47,179,0.15)]">
+            <div className="absolute inset-0 bg-gradient-to-r from-candy/20 via-transparent to-volt/20 opacity-50 pointer-events-none" />
+            <p className="font-display font-semibold italic text-candy mb-2">
               {"\"You clicked something that doesn't exist. Classic.\""}
             </p>
-            <p className="text-zinc-400 text-xs leading-relaxed">
+            <p className="text-zinc-400 text-sm leading-relaxed">
               Honestly, did you just mash your keyboard and hit enter? Even your
               scrobbles are more intentional than this URL.
             </p>
           </div>
-        </details>
+        )}
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mt-10">
           <Link
@@ -148,7 +150,7 @@ export default function NotFound() {
           </Link>
           <Link
             href="/commands"
-            className="px-8 py-4 bg-plum-900 hover:bg-candy/20 text-candy font-bold rounded-2xl text-sm md:text-base border-2 border-candy/40 hover:border-candy/80 transition-all duration-300 flex items-center gap-2"
+            className="px-8 py-4 bg-plum-900 hover:bg-candy/20 text-candy font-bold rounded-2xl text-sm md:text-base border-2 border-candy/40 hover:border-candy hover:border-candy/80 transition-all duration-300 flex items-center gap-2"
           >
             Browse Commands
           </Link>
