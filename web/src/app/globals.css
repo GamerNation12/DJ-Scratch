@@ -105,6 +105,20 @@ body {
   animation: blob-bounce 10s infinite alternate cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* Floating notes drift up for 404 page */
+@keyframes floatUp {
+  0% { transform: translateY(0) scale(1); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-120px) scale(0.6); opacity: 0; }
+}
+
+/* Spoiler summary styling */
+details summary {
+  outline: none;
+}
+details summary::-webkit-details-marker {
+  display: none;
+}
 /* Scroll reveal */
 .reveal {
   opacity: 0;
