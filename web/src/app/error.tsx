@@ -11,6 +11,36 @@ export const metadata = {
 
 const NOTES = ["♪", "♫", "♬", "♭", "♯", "♩", "♢", "♡"];
 
+// Randomly picked roast variants so it's never the same twice.
+const ROASTS = [
+  {
+    headline: "You broke the page. Impressive.",
+    body: "Most people just click links. You went full chaos mode. Take a bow — then hit refresh.",
+  },
+  {
+    headline: "Error: Your luck ran out.",
+    body: "The page crashed harder than a DJ Scratch bot at 3 AM. Refresh and try again.",
+  },
+  {
+    headline: "Something broke — and it was probably you.",
+    body: "OK, maybe it was us. Either way, hit Try Again and pretend this never happened.",
+  },
+  {
+    headline: "The beat dropped... and never came back.",
+    body: "Page crashed. You didn't. Refresh and reclaim your dignity.",
+  },
+  {
+    headline: "404: Sanity not found.",
+    body: "You broke the internet (or at least this page). Click Try Again to start over.",
+  },
+];
+
+// Pick one roast on mount so it rotates across visits.
+function useRoast() {
+  const [roast] = useState(() => ROASTS[Math.floor(Math.random() * ROASTS.length)]);
+  return roast;
+}
+
 // Floating music notes that drift up and fade.
 function FloatingNotes() {
   const [notes, setNotes] = useState<{ id: number; x: number; y: number; char: string; delay: number; dur: number }[]>([]);
@@ -95,6 +125,7 @@ export default function Error({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const roast = useRoast();
   const [roastOpen, setRoastOpen] = useState(false);
 
   return (
@@ -146,11 +177,10 @@ export default function Error({
           <div className="mt-4 p-6 rounded-2xl border border-white/10 bg-white/5 text-zinc-200 animate-fade-in-up animation-delay-100 relative overflow-hidden shadow-[0_0_50px_rgba(255,47,179,0.15)]">
             <div className="absolute inset-0 bg-gradient-to-r from-candy/20 via-transparent to-volt/20 opacity-50 pointer-events-none" />
             <p className="font-display font-semibold italic text-candy mb-2">
-              {"\"You broke the page. Impressive.\""}
+              {"\"" + roast.headline + "\""}
             </p>
             <p className="text-zinc-400 text-sm leading-relaxed">
-              Most people just click links. You went full chaos mode. Take a bow
-              — then hit refresh.
+              {roast.body}
             </p>
           </div>
         )}

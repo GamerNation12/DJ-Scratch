@@ -11,6 +11,36 @@ export const metadata = {
 
 const NOTES = ["♪", "♫", "♬", "♭", "♯", "♩", "♢", "♡"];
 
+// Randomly picked roast variants so it's never the same twice.
+const ROASTS = [
+  {
+    headline: "You clicked something that doesn't exist. Classic.",
+    body: "Honestly, did you just mash your keyboard and hit enter? Even your scrobbles are more intentional than this URL.",
+  },
+  {
+    headline: "404: Your URL's social life.",
+    body: "This page has fewer friends than a bot with no servers. Try clicking something that actually exists.",
+  },
+  {
+    headline: "Error 404: Brain cells not found.",
+    body: "If broken links were scrobbles, you'd have a platinum crown by now. Try the homepage instead.",
+  },
+  {
+    headline: "Page not found — much like your sense of direction.",
+    body: "You wandered into the void. Good news: the void has a 'Back Home' button.",
+  },
+  {
+    headline: "404: This page ghosted you.",
+    body: "It's not coming back. Neither is your dignity after clicking that link.",
+  },
+];
+
+// Pick one roast on mount so it rotates across visits.
+function useRoast() {
+  const [roast] = useState(() => ROASTS[Math.floor(Math.random() * ROASTS.length)]);
+  return roast;
+}
+
 // Floating music notes that drift up and fade.
 function FloatingNotes() {
   const [notes, setNotes] = useState<{ id: number; x: number; y: number; char: string; delay: number; dur: number }[]>([]);
@@ -89,6 +119,7 @@ function Vinyl() {
 }
 
 export default function NotFound() {
+  const roast = useRoast();
   const [roastOpen, setRoastOpen] = useState(false);
 
   return (
@@ -131,11 +162,10 @@ export default function NotFound() {
           <div className="mt-4 p-6 rounded-2xl border border-white/10 bg-white/5 text-zinc-200 animate-fade-in-up animation-delay-100 relative overflow-hidden shadow-[0_0_50px_rgba(255,47,179,0.15)]">
             <div className="absolute inset-0 bg-gradient-to-r from-candy/20 via-transparent to-volt/20 opacity-50 pointer-events-none" />
             <p className="font-display font-semibold italic text-candy mb-2">
-              {"\"You clicked something that doesn't exist. Classic.\""}
+              {"\"" + roast.headline + "\""}
             </p>
             <p className="text-zinc-400 text-sm leading-relaxed">
-              Honestly, did you just mash your keyboard and hit enter? Even your
-              scrobbles are more intentional than this URL.
+              {roast.body}
             </p>
           </div>
         )}
