@@ -1130,6 +1130,7 @@ async def setup_hook():
                     for _idx_sql in (
                         "CREATE INDEX IF NOT EXISTS idx_listens_user_played ON listens (user_id, played_at DESC)",
                         "CREATE INDEX IF NOT EXISTS idx_listens_track ON listens (track_id)",
+                        "CREATE INDEX IF NOT EXISTS idx_user_settings_lastfm ON user_settings (LOWER(lastfm_username))",
                         "CREATE INDEX IF NOT EXISTS idx_tracks_names ON tracks (artist_name, track_name, album_name)",
                         "CREATE INDEX IF NOT EXISTS idx_server_crowns_guild ON server_crowns (guild_id)",
                         "CREATE INDEX IF NOT EXISTS idx_referral_clicks_sharer ON referral_clicks (sharer_id)",
