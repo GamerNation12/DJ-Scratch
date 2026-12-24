@@ -9,6 +9,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "indexnow": "node scripts/submit-indexnow.mjs",
     "lint": "eslint"
   },
   "dependencies": {
