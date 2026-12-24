@@ -3,8 +3,7 @@ import { sql } from "@/lib/db";
 
 const BASE = "https://dj-scratch.is-a-fullstack.dev";
 
-// Regenerate hourly so new public profiles (and renamed users) show up without
-// needing a redeploy. The sitemap is cached by default in Next.js.
+// Regenerate hourly so eligible public profiles appear without a redeploy.
 export const revalidate = 3600;
 
 // Public content pages. App-gated pages (admin, dashboard, import,
@@ -26,28 +25,30 @@ const STATIC_PATHS = [
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const now = new Date();
   const urls: MetadataRoute.Sitemap = STATIC_PATHS.map((p) => ({
     url: `${BASE}${p}`,
-    lastModified: now,
     changeFrequency: p === "/" ? "daily" : "weekly",
     priority: p === "/" ? 1 : 0.7,
   }));
 
-  // Public profiles get indexed too (private/banned excluded).
+  // Only list profiles that the route can resolve and that have actual
+  // listening data. Use the Last.fm username because it is the stable key
+  // rendered by the profile route; display names and Discord aliases can
+  // otherwise create duplicate URLs for the same profile.
   try {
     const rows = await sql`
-      SELECT COALESCE(NULLIF(display_name, ''), discord_username, lastfm_username) AS slug
-      FROM user_settings
-      WHERE COALESCE(private_mode, FALSE) = FALSE
-        AND COALESCE(is_banned, FALSE) = FALSE
-        AND COALESCE(NULLIF(display_name, ''), discord_username, lastfm_username) IS NOT NULL
+      SELECT DISTINCT ON (LOWER(TRIM(u.lastfm_username))) TRIM(u.lastfm_username) AS slug
+      FROM user_settings u
+      JOIN listens l ON l.user_id = u.user_id
+      WHERE COALESCE(u.private_mode, FALSE) = FALSE
+        AND COALESCE(u.is_banned, FALSE) = FALSE
+        AND NULLIF(TRIM(u.lastfm_username), '') IS NOT NULL
+      ORDER BY LOWER(TRIM(u.lastfm_username))
     `;
     for (const r of rows as any[]) {
       if (!r.slug) continue;
       urls.push({
         url: `${BASE}/${encodeURIComponent(r.slug)}`,
-        changeFrequency: "daily",
         priority: 0.6,
       });
     }

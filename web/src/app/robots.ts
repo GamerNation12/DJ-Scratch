@@ -6,20 +6,9 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        // App-gated and API routes have no crawlable content; keep the crawl
-        // budget on the landing page, tools, leaderboard and public profiles.
-        disallow: [
-          "/api/",
-          "/admin",
-          "/dashboard",
-          "/import",
-          "/friends",
-          "/music",
-          "/activity",
-          "/logging-in",
-          "/login-callback",
-          "/s/",
-        ],
+        // Let crawlers read page-level noindex directives on private and
+        // short-link routes. API endpoints do not contain indexable pages.
+        disallow: ["/api/"],
       },
     ],
     sitemap: "https://dj-scratch.is-a-fullstack.dev/sitemap.xml",

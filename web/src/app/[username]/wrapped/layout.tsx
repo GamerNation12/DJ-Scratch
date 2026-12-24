@@ -13,6 +13,7 @@ export async function generateMetadata({
   return {
     title,
     description,
+    robots: { index: false, follow: true },
     alternates: { canonical },
     openGraph: { title, description, url: canonical },
     twitter: { card: "summary", title, description },

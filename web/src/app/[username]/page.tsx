@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: { params: Promise<{ username:
 
   try {
     const rows = await sql`
-      SELECT display_name, lastfm_username, bio
+      SELECT user_id, display_name, lastfm_username, bio
       FROM user_settings
       WHERE COALESCE(private_mode, FALSE) = FALSE
         AND COALESCE(is_banned, FALSE) = FALSE
