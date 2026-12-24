@@ -49,10 +49,10 @@ export default function LeaderboardPage() {
         <div className="text-center mb-10">
           <h1 className="text-4xl md:text-6xl font-display font-black bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400 mb-4 drop-shadow-sm flex items-center justify-center gap-4">
             <TrendingUp className="w-10 h-10 md:w-14 md:h-14 text-indigo-400" />
-            Global Hub
+            DJ Scratch Listener Leaderboard
           </h1>
           <p className="text-zinc-400 text-lg md:text-xl">
-            Server-wide statistics and leaderboards for DJ Scratch.
+            Explore listener rankings by scrobbles and artists across the DJ Scratch community.
           </p>
         </div>
 
@@ -94,6 +94,9 @@ export default function LeaderboardPage() {
                 <div className="space-y-4">
                   {leaderboard.map((user, idx) => {
                     const isTop3 = idx < 3;
+                    const profileSlug = user.lastfm_username && user.lastfm_username !== "Local Import"
+                      ? user.lastfm_username
+                      : user.username;
                     return (
                       <div 
                         key={user.userId}
@@ -111,7 +114,7 @@ export default function LeaderboardPage() {
                             {getRankBadge(idx)}
                           </div>
                           
-                          <Link href={`/${user.username.replace(/ /g, '-')}`} className="flex items-center gap-3 sm:gap-4 group-hover:opacity-80 transition-opacity">
+                          <Link href={`/${encodeURIComponent(profileSlug)}`} className="flex items-center gap-3 sm:gap-4 group-hover:opacity-80 transition-opacity">
                             <img 
                               src={user.avatar || "/logo.png?v=2"} 
                               alt="Avatar" 

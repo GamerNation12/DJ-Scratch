@@ -66,7 +66,7 @@ function HomeContent() {
             </span>
           </h1>
           <p className="text-base sm:text-lg md:text-2xl text-zinc-300 max-w-2xl mx-auto mb-10 leading-relaxed font-medium tracking-tight animate-fade-in-up animation-delay-200 px-4">
-            Live scrobbles, crowns, music cards, and recaps — your whole music world, right in Discord.
+            DJ Scratch brings Last.fm and Spotify music stats to Discord with live scrobbles, top artists, server crowns, music cards, and listening recaps.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center flex-wrap gap-4 animate-fade-in-up animation-delay-300 w-full sm:w-auto px-4 sm:px-0 max-w-5xl">
             <a

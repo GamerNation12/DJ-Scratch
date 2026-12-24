@@ -31,19 +31,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: p === "/" ? 1 : 0.7,
   }));
 
-  // Only list profiles that the route can resolve and that have actual
-  // listening data. Use the Last.fm username because it is the stable key
-  // rendered by the profile route; display names and Discord aliases can
-  // otherwise create duplicate URLs for the same profile.
+  // Only list public profiles with actual listening data. Last.fm usernames
+  // are the preferred stable URL; imported-only accounts use their user ID,
+  // which the profile route also resolves. Avoid display-name aliases.
   try {
     const rows = await sql`
-      SELECT DISTINCT ON (LOWER(TRIM(u.lastfm_username))) TRIM(u.lastfm_username) AS slug
+      SELECT DISTINCT ON (
+        LOWER(COALESCE(NULLIF(TRIM(u.lastfm_username), ''), CAST(u.user_id AS TEXT)))
+      ) COALESCE(NULLIF(TRIM(u.lastfm_username), ''), CAST(u.user_id AS TEXT)) AS slug
       FROM user_settings u
       JOIN listens l ON l.user_id = u.user_id
       WHERE COALESCE(u.private_mode, FALSE) = FALSE
         AND COALESCE(u.is_banned, FALSE) = FALSE
-        AND NULLIF(TRIM(u.lastfm_username), '') IS NOT NULL
-      ORDER BY LOWER(TRIM(u.lastfm_username))
+      ORDER BY LOWER(COALESCE(NULLIF(TRIM(u.lastfm_username), ''), CAST(u.user_id AS TEXT)))
     `;
     for (const r of rows as any[]) {
       if (!r.slug) continue;

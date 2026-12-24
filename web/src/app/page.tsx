@@ -47,49 +47,6 @@ const FAQ_JSON_LD = {
   })),
 };
 
-// Server-rendered SEO block so Googlebot sees real HTML content even though
-// HomeClient is client-side rendered. Mirrors the visible hero + FAQ text.
-// Visually hidden but kept in the DOM for crawlers.
-const SEOMeta: React.ReactNode = (
-  <section
-    style={{
-      position: "absolute",
-      width: 1,
-      height: 1,
-      padding: 0,
-      margin: -1,
-      overflow: "hidden",
-      clip: "rect(0, 0, 0, 0)",
-      whiteSpace: "nowrap",
-      border: 0,
-    }}
-  >
-    <h1>DJ Scratch | Last.fm & Spotify Stats Discord Bot</h1>
-    <p>
-      DJ Scratch is a free Last.fm and Spotify stats Discord bot. Connect your
-      Last.fm or Spotify account and get live now-playing cards, server
-      crowns, leaderboards, weekly recaps, and shareable music stats — all
-      inside Discord.
-    </p>
-    <p>
-      Features include deep Last.fm integration, interactive bot avatars, server
-      leaderboards, music suggestions, privacy-focused stats, Spotify rich data,
-      lightning-fast commands, shareable music cards, weekly and monthly recaps,
-      and badges.
-    </p>
-    <p>
-      Join thousands of Last.fm users across hundreds of Discord servers using
-      the bot right now. Add DJ Scratch to your server to get started.
-    </p>
-    {FAQ_ITEMS.map((item) => (
-      <div key={item.q}>
-        <h3>{item.q}</h3>
-        <p>{item.a}</p>
-      </div>
-    ))}
-  </section>
-);
-
 export default function Home() {
   return (
     <>
@@ -99,7 +56,6 @@ export default function Home() {
           __html: JSON.stringify(FAQ_JSON_LD).replace(/</g, "\\u003c"),
         }}
       />
-      {SEOMeta}
       <HomeClient />
     </>
   );

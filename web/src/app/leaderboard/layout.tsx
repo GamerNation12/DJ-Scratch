@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Leaderboard",
-  description: "Top DJ Scratch listeners ranked by scrobbles. See who listens the most across the community.",
+  title: "DJ Scratch Listener Leaderboard",
+  description: "Explore DJ Scratch listener rankings by scrobbles and artists across the music community.",
   alternates: { canonical: "https://dj-scratch.is-a-fullstack.dev/leaderboard" },
   openGraph: {
-    title: "DJ Scratch Leaderboard",
-    description: "Top listeners ranked by scrobbles.",
+    title: "DJ Scratch Listener Leaderboard",
+    description: "Listener rankings by scrobbles and artists across the DJ Scratch community.",
     url: "https://dj-scratch.is-a-fullstack.dev/leaderboard",
   },
 };
