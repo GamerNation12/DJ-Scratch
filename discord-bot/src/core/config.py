@@ -45,6 +45,9 @@ DOT_DELETE_GUILD_IDS = frozenset(
     | _HOME_DOT_DELETE_GUILDS
 )
 
+# Servers where the "hee hee" -> Michael Jackson gif auto-reply is turned off.
+HEE_HEE_DISABLED_GUILD_IDS = frozenset({"1537331621798088764"})
+
 COOLDOWN_FILE = "cooldowns.json"
 
 CURRENT_UPDATE_VERSION = "v1.4.0"

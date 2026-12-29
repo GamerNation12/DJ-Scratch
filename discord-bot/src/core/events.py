@@ -5852,7 +5852,7 @@ async def on_message(message):
     import asyncio
     # Scoped to DOT_DELETE_GUILD_IDS (your server only): wipe dot-prefixed
     # invocations like .fmbot's `.fm` a few seconds after they're sent.
-    from src.core.config import DOT_DELETE_GUILD_IDS
+    from src.core.config import DOT_DELETE_GUILD_IDS, HEE_HEE_DISABLED_GUILD_IDS
     if (not message.author.bot and message.guild
             and str(message.guild.id) in DOT_DELETE_GUILD_IDS
             and re.match(r'^\.[a-zA-Z]', message.content)):
@@ -5874,7 +5874,8 @@ async def on_message(message):
     if is_stats_bot or has_phrase:
         await add_custom_reactions(message)
 
-    if not message.author.bot and re.search(r'\b(?:h+e+\s*){2,}\b', content_lower):
+    hee_hee_enabled = not (message.guild and str(message.guild.id) in HEE_HEE_DISABLED_GUILD_IDS)
+    if hee_hee_enabled and not message.author.bot and re.search(r'\b(?:h+e+\s*){2,}\b', content_lower):
         try:
             await message.channel.send("https://tenor.com/view/haha-mickael-jackson-queendugif-ahah-hehe-gif-13642339")
         except (discord.Forbidden, discord.HTTPException):
