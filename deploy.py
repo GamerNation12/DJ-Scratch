@@ -61,17 +61,13 @@ def deploy():
         transport, sftp = _connect(host, port, username, password)
         print("Connected! Syncing files...")
         
+        # Bot files only: the website (web/) is deployed by Vercel.
         sync_items = [
             "discord-bot/src",
             "discord-bot/cogs",
             "discord-bot/main.py",
             "discord-bot/requirements.txt",
             ".env",
-            "web/src",
-            "web/public",
-            "web/next.config.ts",
-            "web/package.json",
-            "web/.next",
         ]
         
         def reconnect():
