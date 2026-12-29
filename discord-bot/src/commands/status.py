@@ -494,22 +494,16 @@ class StatusCog(commands.Cog):
                     rows = await conn.fetch(
                         "SELECT user_id FROM user_settings WHERE lastfm_username IS NOT NULL "
                         "AND (last_active IS NULL OR last_active > CURRENT_TIMESTAMP - INTERVAL '14 days')")
-            except Exception:
-                rows = []
+            except Exception as e:
+                # Leave the round due so the next tick retries it.
+                print(f"{Log.RED}>>> Auto-recap: couldn't load users: {e}{Log.RESET}")
+                return
             cog = self.bot.get_cog("LastFmCog")
             if cog is None or not rows:
                 for _p, _k, _s in due:
                     await set_global_setting(_s, _k)
                 return
             for period, key, setting in due:
-                # New period: reset per-user sent flags so everyone gets a fresh recap.
-                _sent_col = 'recap_sent_week' if period == 'week' else 'recap_sent_month'
-                try:
-                    async with db_pool.acquire() as _conn:
-                        await _conn.execute(f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {_sent_col} BOOLEAN DEFAULT FALSE")
-                        await _conn.execute(f"UPDATE user_settings SET {_sent_col} = FALSE")
-                except Exception:
-                    pass
                 await self._deliver_recap(period, key, setting, rows)
         except Exception as e:
             try:
@@ -520,31 +514,59 @@ class StatusCog(commands.Cog):
         finally:
             self._recap_running = False
 
-    async def _deliver_recap(self, period, key, setting, rows):
-        """Send a recap round (scheduler + manual replay share this)."""
+    async def _ensure_recap_key_column(self, conn, col, period):
+        """Create the per-user "last recap received" column if it's missing.
+
+        Seeds it from the old boolean flags so switching over doesn't re-send
+        the rounds that were current then. Both statements run as one implicit
+        transaction, so the column never exists unseeded."""
+        exists = await conn.fetchval(
+            "SELECT 1 FROM information_schema.columns "
+            "WHERE table_schema = current_schema() AND table_name = 'user_settings' AND column_name = $1", col)
+        if exists:
+            return
+        old_col = 'recap_sent_week' if period == 'week' else 'recap_sent_month'
+        old_key = '2026-W53' if period == 'week' else '2026-12'
+        await conn.execute(
+            f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {old_col} BOOLEAN DEFAULT FALSE, "
+            f"ADD COLUMN {col} TEXT; "
+            f"UPDATE user_settings SET {col} = '{old_key}' WHERE {old_col}")
+
+    async def _deliver_recap(self, period, key, setting, rows, force=False):
+        """Send a recap round (scheduler + manual replay share this).
+
+        Each user's row stores the period key they last received, so a round
+        cut short by a restart resumes where it stopped instead of starting
+        over. force=True re-sends even to users who already got it."""
         import io as _io
         import asyncio as _aio
         from src.core.database import db_pool
         from src.core.config import Log
         sent = 0
         cog = self.bot.get_cog("LastFmCog")
-        if cog is None or not rows:
+        if cog is None or not rows or not db_pool:
             return 0
-        _sent_col = 'recap_sent_week' if period == 'week' else 'recap_sent_month'
+        key_col = 'recap_week_key' if period == 'week' else 'recap_month_key'
         try:
             async with db_pool.acquire() as _conn:
-                await _conn.execute(f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {_sent_col} BOOLEAN DEFAULT FALSE")
-        except Exception:
-            pass
+                await self._ensure_recap_key_column(_conn, key_col, period)
+        except Exception as e:
+            # Can't track who got it, so don't send: the next tick retries.
+            print(f"{Log.RED}>>> Auto-recap: tracking unavailable, skipping: {e}{Log.RESET}")
+            return 0
         for row in rows:
             uid = row['user_id']
+            if getattr(self.bot, 'is_restarting', False):
+                # Round stays due; the rest get theirs after the restart.
+                print(f"{Log.YELLOW}>>> Auto-recap paused for restart ({sent} sent){Log.RESET}")
+                return sent
             try:
-                # Per-user dedup: never send the same period's recap twice.
-                async with db_pool.acquire() as _conn:
-                    already = await _conn.fetchval(
-                        f"SELECT {_sent_col} FROM user_settings WHERE user_id = $1", uid)
-                if already:
-                    continue
+                if not force:
+                    async with db_pool.acquire() as _conn:
+                        last_key = await _conn.fetchval(
+                            f"SELECT {key_col} FROM user_settings WHERE user_id = $1", uid)
+                    if last_key == key:
+                        continue
                 u = self.bot.get_user(int(uid))
                 if u is None:
                     u = await self.bot.fetch_user(int(uid))
@@ -555,16 +577,16 @@ class StatusCog(commands.Cog):
                     continue
                 img_bytes, _invite_url, _profile_url, total, label = result
                 embed = cog._recap_message(u, period, total, label)
+                # Claim before sending: if this fails, or another process got
+                # there first, nothing is sent.
+                async with db_pool.acquire() as _conn:
+                    claimed = await _conn.execute(
+                        f"UPDATE user_settings SET {key_col} = $2 "
+                        f"WHERE user_id = $1 AND {key_col} IS DISTINCT FROM $2", uid, key)
+                if claimed != "UPDATE 1" and not force:
+                    continue
                 await u.send(embed=embed,
                              file=discord.File(_io.BytesIO(img_bytes), filename="recap.jpg"))
-                # Mark this user as having received this period's recap.
-                try:
-                    async with db_pool.acquire() as _conn:
-                        await _conn.execute(f"ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS {_sent_col} BOOLEAN DEFAULT FALSE")
-                        await _conn.execute(
-                            f"UPDATE user_settings SET {_sent_col} = TRUE WHERE user_id = $1", uid)
-                except Exception:
-                    pass
                 sent += 1
                 await _aio.sleep(2)
             except discord.Forbidden:
@@ -591,7 +613,9 @@ class StatusCog(commands.Cog):
     @commands.command(name="recapreplay", aliases=["recap_replay", "resendrecap"])
     @commands.is_owner()
     async def recapreplay(self, ctx, period: str = "month", target: discord.Member = None):
-        """Re-send a recap round (e.g. after a bugged one). Owner only."""
+        """Re-send a recap round (e.g. after a bugged one). Owner only.
+
+        Naming a user always re-sends; a full round skips anyone who already got it."""
         from datetime import timezone
         period = (period or "month").lower()
         if period not in ("week", "month"):
@@ -613,7 +637,7 @@ class StatusCog(commands.Cog):
             except Exception as e:
                 return await ctx.send(f"Couldn't load users: {e}")
         msg = await ctx.send(f"⏳ Replaying {period}ly recap ({key}) to {len(rows)} user(s)…")
-        sent = await self._deliver_recap(period, key, None, rows)
+        sent = await self._deliver_recap(period, key, None, rows, force=target is not None)
         try:
             await msg.edit(content=f"✅ Replayed {period}ly recap ({key}) to **{sent}** user(s).")
         except Exception:

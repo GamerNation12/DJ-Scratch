@@ -4282,7 +4282,7 @@ async def process_recent(user):
                 is_np = i == 0 and t.get('@attr', {}).get('nowplaying') == 'true'
                 prefix = "🎶" if is_np else f"` {i+1}. `"
                 track_name = t.get('name', 'Unknown Track')
-                artist_name = t.get('artist', {}).get('#text', 'Unknown Artist')
+                artist_name = (t.get('artist') or {}).get('#text', 'Unknown Artist')
                 # Fetch timestamp
                 ts = ""
                 if not is_np and 'date' in t and 'uts' in t['date']:

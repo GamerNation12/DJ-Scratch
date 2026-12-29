@@ -4,6 +4,36 @@ from src.core.database import db_fetch, format_name, get_local_artist_playcount
 from src.core.events import get_lastfm_username, fetch_now_playing, bot
 from src.utils.api import fetch_artist_info, fetch_album_info, fetch_track_info, fetch_deezer_artist_image
 
+# Last.fm sends "" instead of an object for empty fields (tags, album, stats...),
+# and a bare object instead of a list when there is only one entry.
+def _dict(value):
+    return value if isinstance(value, dict) else {}
+
+def _int(value):
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+def _tag_names(value):
+    tags = _dict(value).get('tag') or []
+    if isinstance(tags, dict):
+        tags = [tags]
+    if not isinstance(tags, list):
+        return []
+    return [t['name'] for t in tags if isinstance(t, dict) and t.get('name')]
+
+def _largest_image(value):
+    if isinstance(value, list) and value:
+        return _dict(value[-1]).get('#text') or ""
+    return ""
+
+def _split_query(args):
+    """Split "Artist - Title", preferring a spaced dash so "Jay-Z - 4:44" works."""
+    sep = " - " if " - " in args else "-"
+    artist, title = args.split(sep, 1)
+    return artist.strip(), title.strip()
+
 async def get_current_playing_fallback(user, type_needed="artist"):
     username = await get_lastfm_username(user.id)
     if not username: return None, None, None
@@ -32,13 +62,13 @@ async def process_artist_info(user, artist_name=None):
         
     a = api_data['artist']
     actual_name = a.get('name', artist_name)
-    global_listeners = int(a['stats'].get('listeners', 0))
-    global_plays = int(a['stats'].get('playcount', 0))
-    user_plays = int(a['stats'].get('userplaycount', 0))
+    global_listeners = _int(_dict(a.get('stats')).get('listeners'))
+    global_plays = _int(_dict(a.get('stats')).get('playcount'))
+    user_plays = _int(_dict(a.get('stats')).get('userplaycount'))
     
     url = a.get('url', f"https://www.last.fm/music/{actual_name.replace(' ', '+')}")
     
-    tags = [t['name'] for t in a.get('tags', {}).get('tag', [])] if isinstance(a.get('tags', {}).get('tag'), list) else []
+    tags = _tag_names(a.get('tags'))
     
     embed = Theme.get_embed(title=actual_name, url=url, color=Theme.PRIMARY)
     embed.set_author(name=f"Artist Info for {format_name(user)}", icon_url=user.display_avatar.url)
@@ -70,11 +100,11 @@ async def process_album_info(user, args=None):
     if not args:
         artist_name, album_name, _ = await get_current_playing_fallback(user, "album")
     elif "-" in args:
-        parts = args.split("-", 1)
-        artist_name, album_name = parts[0].strip(), parts[1].strip()
+        artist_name, album_name = _split_query(args)
     else:
-        artist_name, album_name, _ = await get_current_playing_fallback(user, "album")
-        if not album_name: album_name = args.strip() # fallback if playing nothing? actually if no '-', assume album name and playing artist
+        # No '-': the text is the album name, by the currently playing artist.
+        artist_name, _, _ = await get_current_playing_fallback(user, "artist")
+        album_name = args.strip()
     
     if not artist_name or not album_name:
         return Theme.get_error_embed(description="Please provide `Artist - Album` or be playing an album."), None
@@ -88,15 +118,14 @@ async def process_album_info(user, args=None):
     a = api_data['album']
     actual_album = a.get('name', album_name)
     actual_artist = a.get('artist', artist_name)
-    global_listeners = int(a.get('listeners', 0))
-    global_plays = int(a.get('playcount', 0))
-    user_plays = int(a.get('userplaycount', 0))
+    global_listeners = _int(a.get('listeners'))
+    global_plays = _int(a.get('playcount'))
+    user_plays = _int(a.get('userplaycount'))
     
     url = a.get('url', "")
-    image = ""
-    if a.get('image'): image = a['image'][-1].get('#text', "")
+    image = _largest_image(a.get('image'))
     
-    tags = [t['name'] for t in a.get('tags', {}).get('tag', [])] if isinstance(a.get('tags', {}).get('tag'), list) else []
+    tags = _tag_names(a.get('tags'))
     
     embed = Theme.get_embed(title=f"{actual_artist} - {actual_album}", url=url, color=Theme.PRIMARY)
     embed.set_author(name=f"Album Info for {format_name(user)}", icon_url=user.display_avatar.url)
@@ -117,11 +146,11 @@ async def process_track_info(user, args=None):
     if not args:
         artist_name, _, track_name = await get_current_playing_fallback(user, "track")
     elif "-" in args:
-        parts = args.split("-", 1)
-        artist_name, track_name = parts[0].strip(), parts[1].strip()
+        artist_name, track_name = _split_query(args)
     else:
-        artist_name, _, track_name = await get_current_playing_fallback(user, "track")
-        if not track_name: track_name = args.strip()
+        # No '-': the text is the track name, by the currently playing artist.
+        artist_name, _, _ = await get_current_playing_fallback(user, "artist")
+        track_name = args.strip()
     
     if not artist_name or not track_name:
         return Theme.get_error_embed(description="Please provide `Artist - Track` or be playing a track."), None
@@ -135,14 +164,14 @@ async def process_track_info(user, args=None):
     a = api_data['track']
     actual_track = a.get('name', track_name)
     actual_artist = a['artist'].get('name', artist_name) if isinstance(a.get('artist'), dict) else a.get('artist', artist_name)
-    global_listeners = int(a.get('listeners', 0))
-    global_plays = int(a.get('playcount', 0))
-    user_plays = int(a.get('userplaycount', 0))
+    global_listeners = _int(a.get('listeners'))
+    global_plays = _int(a.get('playcount'))
+    user_plays = _int(a.get('userplaycount'))
     
     url = a.get('url', "")
-    album = a.get('album', {}).get('title', "")
+    album = _dict(a.get('album')).get('title', "")
     
-    tags = [t['name'] for t in a.get('toptags', {}).get('tag', [])] if isinstance(a.get('toptags', {}).get('tag'), list) else []
+    tags = _tag_names(a.get('toptags'))
     
     embed = Theme.get_embed(title=f"{actual_artist} - {actual_track}", url=url, color=Theme.PRIMARY)
     embed.set_author(name=f"Track Info for {format_name(user)}", icon_url=user.display_avatar.url)
@@ -156,7 +185,7 @@ async def process_track_info(user, args=None):
     embed.description = desc
     
     # Try to grab album image
-    if 'album' in a and 'image' in a['album']:
-        embed.set_thumbnail(url=a['album']['image'][-1]['#text'])
+    image = _largest_image(_dict(a.get('album')).get('image'))
+    if image: embed.set_thumbnail(url=image)
         
     return embed, None

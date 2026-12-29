@@ -234,7 +234,7 @@ class LastFmCog(commands.Cog):
                     
                     if is_p:
                         artist, song, img = t['artist']['#text'], t['name'], t['image'][3]['#text']
-                        album = t.get('album', {}).get('#text')
+                        album = (t.get('album') or {}).get('#text')
                         
                         try:
                             from src.core.spotify import get_spotify_track_info
@@ -833,7 +833,7 @@ class LastFmCog(commands.Cog):
                     is_p = t.get('@attr', {}).get('nowplaying') == 'true'
                     if is_p:
                         artist, song, img = t['artist']['#text'], t['name'], t['image'][3]['#text']
-                        album = t.get('album', {}).get('#text')
+                        album = (t.get('album') or {}).get('#text')
                         
                         try:
                             from src.core.spotify import get_spotify_track_info
@@ -896,7 +896,7 @@ class LastFmCog(commands.Cog):
                         t = tracks[1]
                         
                     artist, song, img = t['artist']['#text'], t['name'], t['image'][3]['#text']
-                    album = t.get('album', {}).get('#text')
+                    album = (t.get('album') or {}).get('#text')
                     
                     try:
                         from src.core.spotify import get_spotify_track_info
